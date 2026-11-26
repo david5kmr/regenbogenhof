@@ -29,6 +29,18 @@ Der Spielstand speichert sich automatisch im Browser. Beim nächsten Mal einfach
 Freizeit: Reiterstübchen (Getränke gratis, am Fenster zuschauen), Bänke an Halle & Platz, Park mit Brunnen und Ponys, Hofladen (Leckerlis), Sattelzeug putzen.
 Ein paar Mal im Jahr kommt ein **neues Pferd mit dem Anhänger** (das erste schon am 2. Tag).
 
+## Neu: Stunde geben, Turnier, Freundinnen, Hunde 🆕
+- **👩‍🏫 Stunde geben** (Knopf unten links): Reitstunde, Springstunde oder Pony-Reitstunde aussuchen und wie viele Kinder mitmachen.
+  Dann im Reitstall bzw. Ponystall: **📝 Pferde zuteilen** (hör auf die Wünsche der Kinder!), jedem Kind beim **Putzen, Satteln und Auftrensen** helfen,
+  zum Schluss **🚪 Alle rausbringen** – dann beginnt die Stunde und du gibst die Kommandos.
+- **🏆 Springturnier** (auch über „Stunde“ oder im Büro): 8 verschiedene Hindernisse auf dem Reitplatz springen → 1. Platz, goldene Schleife und
+  der Titel **beste Springreiterin vom Hof**. Die Kinder auf dem Hof sprechen dich dann darauf an.
+- **👭 Freundinnen** (Knopf oben): Anzahl 0–5 wählen, Aussehen, Name und ihr Pferd gestalten. Wenn du sie triffst, sagen sie Hallo.
+  Knöpfe: „Hii, wie geht's?“, **was trinken gehen** (zusammen ins Reiterstübchen), **zusammen ausreiten** (sie wartet am Treffpunkt am Wald), mitkommen, umarmen.
+- **🐴 Pferd** (Knopf unten links): Rasse, Farbe, Muster, Mähne, Name und Ausrüstung jederzeit ändern (nicht beim Reiten).
+- **🐕 Hofhunde Bruno & Wuschel** wohnen in der Hundehütte vorne auf dem Hof (Namen kann man ändern). In der 🎈 Freizeit „Hunde ausführen“:
+  an die Leine nehmen, spazieren gehen, **Stöckchen werfen**, streicheln und wieder zur Hütte bringen. Beim Reiten laufen sie mit.
+
 ## Steuerung
 **iPad / Touchscreen**
 - Wischen = laufen: Finger auflegen und in die Richtung ziehen, in die du willst. Weit ziehen = rennen.

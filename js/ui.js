@@ -89,7 +89,7 @@ UI.showLogin = function (onPlay) {
 // ---------- Figur & Pferd erstellen ----------
 UI.creator = { };
 UI.showCreator = function (prof, onDone, renderer, only) {
-  const C = UI.creator; C.prof = prof; C.onDone = onDone; C.tab = 'ich'; C.only = only || null;
+  const C = UI.creator; C.prof = prof; C.onDone = onDone; C.only = only || null; C.tab = C.only === 'pferd' ? 'pferd' : 'ich';
   if (!C.scene) {
     C.scene = new THREE.Scene(); C.scene.background = new THREE.Color('#ffe3f1');
     C.cam = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
@@ -104,16 +104,18 @@ UI.showCreator = function (prof, onDone, renderer, only) {
 UI.rebuildPreview = function () {
   const C = UI.creator, p = C.prof;
   if (C.horse) C.horse.dispose(); if (C.person) C.person.dispose();
-  C.horse = new Horse(Object.assign({}, p.horse), p.tack); C.scene.add(C.horse.group); C.horse.group.position.set(0.6, 0, 0); C.horse.heading = Math.PI / 2; C.horse.group.visible = !C.only;
+  const horseTab = C.tab === 'pferd' || C.tab === 'ausruestung'; C.showH = !C.only || horseTab; C.showP = !C.only || !horseTab;
+  C.horse = new Horse(Object.assign({}, p.horse), p.tack); C.scene.add(C.horse.group); C.horse.group.position.set(C.only ? 0 : 0.6, 0, 0); C.horse.heading = Math.PI / 2; C.horse.group.visible = C.showH;
   C.horse.setGear({ halter: C.tab === 'ausruestung', saddle: C.tab === 'ausruestung', pad: C.tab === 'ausruestung' });
-  C.person = new Person(p.char); C.scene.add(C.person.group); C.person.group.position.set(-1.7, 0, 0.6); C.person.group.rotation.y = 0.5;
-  if (C.only) { C.person.group.position.set(0, 0, 0); C.person.group.scale.multiplyScalar(2.2); }
+  C.person = new Person(p.char); C.scene.add(C.person.group); C.person.group.position.set(-1.7, 0, 0.6); C.person.group.rotation.y = 0.5; C.person.group.visible = C.showP;
+  if (C.only && C.showP) { C.person.group.position.set(0, 0, 0); C.person.group.scale.multiplyScalar(2.2); }
 };
 UI.creatorUpdate = function (dt) {
   const C = UI.creator; if (!C.horse) return; C.rot += dt * 0.25;
   const wrap = $('cview'); const w = wrap.clientWidth, h = wrap.clientHeight;
   C.cam.aspect = w / h; C.cam.updateProjectionMatrix(); const r = 7.5 / Math.min(1, C.cam.aspect * 1.15); C.cam.position.set(Math.sin(C.rot) * r, 2.6, Math.cos(C.rot) * r); C.cam.lookAt(-0.3, 1.0, 0);
-  if (C.only) { C.cam.position.set(Math.sin(C.rot * 0.6) * r, 2.4, Math.cos(C.rot * 0.6) * r); C.cam.lookAt(0, 2.0, 0); }
+  if (C.only && C.showP) { C.cam.position.set(Math.sin(C.rot * 0.6) * r, 2.4, Math.cos(C.rot * 0.6) * r); C.cam.lookAt(0, 2.0, 0); }
+  else if (C.only) { C.cam.position.set(Math.sin(C.rot * 0.6) * r * 0.85, 2.6, Math.cos(C.rot * 0.6) * r * 0.85); C.cam.lookAt(0, 1.2, 0); }
   C.horse.speed = 0; C.horse.update(dt); C.person.update(dt);
 };
 function swatchRow(label, list, cur, key, obj) {
@@ -126,7 +128,7 @@ UI.renderCreator = function () {
   const C = UI.creator, p = C.prof; const t = C.tab;
   let body = '';
   if (t === 'ich') {
-    body = swatchRow('Hautfarbe', DATA.skin, p.char.skin, 'skin', 'char') + swatchRow('Haarfarbe', DATA.hairColors, p.char.hair, 'hair', 'char') + choiceRow('Frisur', DATA.hairStyles, p.char.hairStyle, 'hairStyle', 'char')
+    body = (C.only === 'freundin' ? `<div class="field"><label>Name deiner Freundin</label><div class="row"><input id="fname" maxlength="14" value="${p.friendName || ''}" /></div></div>` : '') + swatchRow('Hautfarbe', DATA.skin, p.char.skin, 'skin', 'char') + swatchRow('Haarfarbe', DATA.hairColors, p.char.hair, 'hair', 'char') + choiceRow('Frisur', DATA.hairStyles, p.char.hairStyle, 'hairStyle', 'char')
       + swatchRow('Oberteil', DATA.tackColors, p.char.shirt, 'shirt', 'char') + swatchRow('Reithose', DATA.tackColors.concat([{ hex: '#c8b89a', name: 'Beige' }]), p.char.pants, 'pants', 'char') + swatchRow('Reitstiefel', ['#26252b', '#7a4a24', '#3a2414', '#ffffff', '#ff5fa2'], p.char.boots, 'boots', 'char') + swatchRow('Reithelm', DATA.tackColors, p.char.helmet, 'helmet', 'char');
   } else if (t === 'pferd') {
     body = `<div class="field"><label>Name deines Pferdes</label><div class="row"><input id="hname" maxlength="16" value="${p.horse.name}" /><button class="btn small" id="hrand">🎲</button></div></div>`
@@ -143,12 +145,13 @@ UI.renderCreator = function () {
     body = `<p class="hint">Was soll <b>${p.horse.name}</b> bei jeder Fütterung bekommen? Das musst du dann in der Futterkammer genau so in den Eimer tun! Ein Salzstein ist immer in der Box. 🧂</p>`
       + DATA.food.map(f => `<div class="food"><span class="fi">${f.icon}</span><span class="fn">${f.name}</span><button class="btn small" data-f="${f.id}" data-d="-1">−</button><b class="fv">${p.food[f.id]}</b><button class="btn small" data-f="${f.id}" data-d="1">+</button><span class="fu">${f.unit}</span></div>`).join('');
   }
-  const tabList = C.only ? [['ich', '👧 So sehe ich aus']] : [['ich', '👧 Ich'], ['pferd', '🐴 Pferd'], ['ausruestung', '🎀 Ausrüstung'], ['futter', '🍎 Futter']];
+  const tabList = C.only === 'pferd' ? [['pferd', '🐴 Mein Pferd'], ['ausruestung', '🎀 Ausrüstung']] : C.only === 'freundin' ? [['ich', `👧 So sieht ${p.friendName || 'sie'} aus`], ['pferd', '🐴 Ihr Pferd']] : C.only ? [['ich', '👧 So sehe ich aus']] : [['ich', '👧 Ich'], ['pferd', '🐴 Pferd'], ['ausruestung', '🎀 Ausrüstung'], ['futter', '🍎 Futter']];
   $('cpanel').innerHTML = `<div class="tabs">${tabList.map(([k, n]) => `<button class="tab ${k === t ? 'on' : ''}" data-t="${k}">${n}</button>`).join('')}</div><div class="cbody">${body}</div>
    <div class="cfoot">${C.only ? '<button class="btn gray" id="ccancel">Abbrechen</button> <button class="btn big pink" id="cdone">Fertig ✨</button>' : t !== 'futter' ? '<button class="btn" id="cnext">Weiter ➜</button>' : `<button class="btn big pink" id="cdone">Fertig – ab zum Hof! 🌈</button>`}</div>`;
   $('cpanel').querySelectorAll('.tab').forEach(b => b.onclick = () => { UI.sfx('click'); C.tab = b.dataset.t; UI.rebuildPreview(); UI.renderCreator(); });
   $('cpanel').querySelectorAll('[data-k]').forEach(b => b.onclick = () => { UI.sfx('click'); p[b.dataset.o][b.dataset.k] = b.dataset.v; UI.rebuildPreview(); UI.renderCreator(); });
   $('cpanel').querySelectorAll('[data-f]').forEach(b => b.onclick = () => { UI.sfx('click'); const f = DATA.food.find(x => x.id === b.dataset.f); p.food[f.id] = clamp(p.food[f.id] + (+b.dataset.d), f.min, f.max); UI.renderCreator(); });
+  const fn = $('fname'); if (fn) fn.oninput = () => { p.friendName = fn.value; };
   const hn = $('hname'); if (hn) { hn.oninput = () => { p.horse.name = hn.value.trim() || 'Pferd'; }; hn.onchange = () => UI.rebuildPreview(); $('hrand').onclick = () => { p.horse.name = pick(DATA.horseNames); UI.rebuildPreview(); UI.renderCreator(); }; }
   const order = ['ich', 'pferd', 'ausruestung', 'futter'];
   if ($('cnext')) $('cnext').onclick = () => { UI.sfx('click'); C.tab = order[order.indexOf(t) + 1]; UI.rebuildPreview(); UI.renderCreator(); };

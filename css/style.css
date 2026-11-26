@@ -165,3 +165,11 @@ h2 { margin:0 0 8px; font-size:26px; } h3 { margin:14px 0 6px; } h4 { margin:12p
 #xfer textarea { width:100%; box-sizing:border-box; font-size:12px; border-radius:12px; border:3px solid #e6d6ff; padding:8px; margin:6px 0; font-family:monospace; resize:none; }
 html, body { overscroll-behavior:none; -webkit-user-select:none; -webkit-touch-callout:none; }
 #xfer textarea, input { -webkit-user-select:text; }
+/* Neu: Pferd-, Stunde-Knopf, Rangliste */
+.hbtn { position:absolute; width:74px; height:74px; border-radius:50%; border:4px solid #fff; color:#fff; font-family:inherit; cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; line-height:1; padding:0; text-shadow:0 1px 2px rgba(0,0,0,.25); bottom:calc(max(14px, env(safe-area-inset-bottom, 0px)) + 86px); }
+.hbtn span { font-size:30px; } .hbtn b { font-size:13px; margin-top:2px; } .hbtn:active { transform:scale(.93); }
+#bHorse { left:max(14px, env(safe-area-inset-left, 0px)); background:linear-gradient(135deg,#c08a50,#7a4a24); box-shadow:0 6px 16px rgba(90,50,20,.35); }
+#bTeach { left:calc(max(14px, env(safe-area-inset-left, 0px)) + 86px); background:linear-gradient(135deg,#3fd2c7,#2f7dff); box-shadow:0 6px 16px rgba(30,60,140,.35); }
+table.rank { width:100%; border-collapse:collapse; margin:8px 0; font-size:16px; }
+table.rank td { padding:6px 8px; border-bottom:2px dashed #eadff5; }
+table.rank tr.me td { background:#fff3c2; font-weight:700; }

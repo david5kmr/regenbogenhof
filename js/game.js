@@ -430,8 +430,8 @@ Game.updateRide = function (dt, inp) {
       const dx = h.pos.x - j.x, dz = h.pos.z - j.z, c = Math.cos(j.rot), s = Math.sin(j.rot);
       const lx = dx * c - dz * s, lz = dx * s + dz * c; const prev = Game.jprev.get(j);
       if (prev != null && Math.abs(lx) < j.w / 2 + 0.4 && Math.abs(lz) < 2.5 && Math.sign(prev) !== Math.sign(lz) && prev !== 0) {
-        if (h.jumpH > j.h * 0.7) { Game.sparkle(h.pos.clone().setY(2)); UI.sfx('star'); UI.toast('🎉 Super Sprung!'); Game.p.stars++; if (Game.lesson) Game.lesson.score++; }
-        else { j.knocked = 4; R.speed *= 0.3; UI.toast('🙈 Oh, eine Stange ist gefallen! Drück <b>Springen</b> kurz vor dem Hindernis.'); }
+        if (h.jumpH > j.h * 0.7) { Game.sparkle(h.pos.clone().setY(2)); UI.sfx('star'); UI.toast('🎉 Super Sprung!'); Game.p.stars++; if (Game.lesson) Game.lesson.score++; Fr.jumped(true, j); }
+        else { j.knocked = 4; R.speed *= 0.3; UI.toast('🙈 Oh, eine Stange ist gefallen! Drück <b>Springen</b> kurz vor dem Hindernis.'); Fr.jumped(false, j); }
       }
       Game.jprev.set(j, lz);
     }
@@ -635,7 +635,6 @@ Game.actions = function () {
   gateBtn(pp);
   Game.doorBtn(add, pp);
   if (Game.teach) Game.teachActions(add);
-  else if (ph === 'tag' && Game.pendingTeach().length && hs.where !== 'ridden') Game.pendingTeach().forEach(id => { const a = DATA.activities.find(x => x.id === id); if (dist2(pp.x, pp.z, Game.teachSpot(a).x, Game.teachSpot(a).z) < 16) add(a.icon, `${a.name.replace('Eine ', '')} – jetzt anfangen!`, () => Game.startTeach(a), 'pink'); });
   // Ponys im Ponystall: Halfter hängt neben der Box
   if (!Game.leadingExtra && hs.where !== 'led' && hs.where !== 'ridden') NPC.boxHorses.forEach(bh => { if (bh.box.stable === 'ponystall' && bh.state === 'box' && near(bh.box.door, 2.8)) { add('🦄', `${bh.h.look.name} am Halfter rausholen`, () => Game.takePony(bh), 'pink'); add('💖', `${bh.h.look.name} streicheln`, () => Game.horseLove(bh.h, 'pet', true)); } });
   if (ph === 'abend' && Game.dayComplete()) add('🌙', 'Tag beenden & schlafen gehen', () => Game.endDay(), 'pink');
@@ -776,7 +775,7 @@ Game.goal = function () {
   if (Game.leadingExtra && Game.leadingExtra.pony) return Game.leadingExtra.groomed ? { p: Game.leadingExtra.box.door, t: `Bring ${Game.leadingExtra.horse.look.name} zurück in die Box 🦄` } : { p: Game.leadingExtra.horse.pos, t: `Putz ${Game.leadingExtra.horse.look.name} schön sauber 🧽` };
   if (Game.leadingExtra) return { p: Game.leadingExtra.box.door, t: `Bring ${Game.leadingExtra.data.look.name} in die Box mit dem ✨` };
   if (Game.teach) return { p: Game.teachSpot(Game.teach.a), t: `Du leitest die Stunde! Gib die Kommandos rechts 👩‍🏫` };
-  if (Game.p.phase === 'tag' && !Game.pending().length && Game.pendingTeach().length && Game.hs.where !== 'ridden' && Game.hs.where !== 'led') { const a = DATA.activities.find(x => x.id === Game.pendingTeach()[0]); return { p: Game.teachSpot(a), t: `Geh zur ${a.where.split(' –')[0]}: ${a.name.replace('Eine ', '')}! 👩‍🏫` }; }
+  if (Game.p.phase === 'tag' && !Game.pending().length && Game.pendingTeach().length && Game.hs.where !== 'ridden' && Game.hs.where !== 'led') { const a = DATA.activities.find(x => x.id === Game.pendingTeach()[0]); return { p: ob.door, t: `${a.icon} Bring erst ${h.look.name} weg – dann warten die Reitschüler im Stall auf dich 👩‍🏫` }; }
   if (Game.trailer && Game.trailer.state === 'parked' && Game.p.pendingArrival && Game.trailer.ramp && (ph === 'morgen' || ph === 'tag') && hs.where !== 'led') return { p: Game.trailer.ramp, t: '🚚 Ein neues Pferd ist da! Geh zum Anhänger' };
   const getTack = (ids, t) => ids.some(i => !has(i) && !Game.itemOnHorse(i)) ? { p: V(-13, -14), t } : null;
   if (ph === 'morgen') {
@@ -939,7 +938,7 @@ Game.loop = function () {
   if (Game.rope.visible) { const a = (lh.gear.halter ? lh.leadPoint : lh.bitL).getWorldPosition(_v1), b = person.handR.getWorldPosition(_v2); const m = a.clone().add(b).multiplyScalar(0.5); m.y -= 0.35; Game.rope.geometry.setFromPoints([a.clone(), m, b.clone()]); }
   // Welt, NPC, Wetter
   const focus = pl.mode === 'ride' ? h.pos : pl.pos;
-  const jumpsUp = Game.p.d.signed.includes('springstunde') || Game.p.d.signed.includes('springen') || Game.p.d.signed.includes('leiten_spring');
+  const jumpsUp = Game.p.d.signed.includes('springstunde') || Game.p.d.signed.includes('springen') || Game.p.d.signed.includes('leiten_spring') || Game.p.d.signed.includes('springturnier');
   const solo = Game.rideAct && !DATA.activities.find(a => a.id === Game.rideAct).group ? DATA.activities.find(a => a.id === Game.rideAct).place : null;
   NPC.update(dt, { phase: Game.p.phase, camera: Game.camera, jumpsUp, near: (p, rr) => dist2(p.x, p.z, focus.x, focus.z) < rr, soloIn: pl2 => pl.mode === 'ride' && solo === pl2 && Game.actPlaceOk(Game.rideAct) });
   World.update(dt, G.time, focus.x, focus.z);
@@ -1182,6 +1181,7 @@ Game.refreshHorseTack = function () {
 Game.teachSpot = a => a.place === 'halle' ? V(43.5, -11) : a.place === 'platz' ? V(55, 30) : V(44, 66);
 Game.startTeach = function (a) {
   const L = a.place === 'halle' ? NPC.hall : a.place === 'platz' ? NPC.platz : NPC.pony;
+  if (Fr.prep && Fr.prep.a.id === a.id) Fr.swapIn(L);
   L.byPlayer = true; L.teacher.group.visible = false; L.gait = 'schritt'; L.cmd = ''; L.target = null; UI._actSig = '';
   Game.teach = { a, L, left: 150, score: 0, miss: 0, need: null, askT: 7, warnT: 0 };
   const n = Game.p.name; UI.flash(`${a.icon} Du bist heute die Reitlehrerin!`); UI.sfx('star');
@@ -1241,9 +1241,9 @@ Game.updateTeach = function (dt) {
   box.innerHTML = `<b>${T.a.icon} ${T.a.name.replace('Eine ', '')}</b><br>⏱️ noch ${Math.floor(m / 60)}:${String(Math.floor(m % 60)).padStart(2, '0')} · 👍 ${T.score} · ❌ ${T.miss}${T.need ? `<div class="cmd">💬 ${T.need.r.kid.name}: ${T.need.text}</div><div class="need">Welches Kommando gibst du? Tippe rechts! 👉</div>` : `<div class="cmd">💬 ${L.cmd || '...'}</div>`}`;
   if (T.left <= 0) Game.endTeach();
 };
-Game.stopTeach = function () { const T = Game.teach; if (!T) return; Game.teach = null; if (T.L !== NPC.pony) { T.L.byPlayer = false; T.L.teacher.group.visible = true; T.L.cmdT = 4; } $('lessonbox').style.display = 'none'; UI._actSig = ''; };
+Game.stopTeach = function () { const T = Game.teach; if (!T) return; Game.teach = null; Fr.swapOut(T.L); if (T.L !== NPC.pony) { T.L.byPlayer = false; T.L.teacher.group.visible = true; T.L.cmdT = 4; } $('lessonbox').style.display = 'none'; UI._actSig = ''; };
 Game.endTeach = function () {
-  const T = Game.teach, p = Game.p; Game.stopTeach(); p.d.done[T.a.id] = true; const st = T.score + 3; p.stars += st; p.clock = Math.min(PHASES.tag.end - 0.2, p.clock + 1);
+  const T = Game.teach, p = Game.p; Game.stopTeach(); p.d.done[T.a.id] = true; const st = T.score + 3; p.stars += st; p.clock = Math.max(p.clock, Math.min(PHASES[p.phase].end - 0.2, p.clock + 1));
   const bye = `Das war eine tolle Stunde! Bis zum nächsten Mal!`; NPC.say(Game.player.person.head, `${p.name}: ${bye}`, 4, '#ff5fa2'); Game.speak(bye, 'f');
   const rw = Game.lessonReward(T.score, T.miss, pick(T.L.riders).h);
   UI.sfx('star'); UI.modal({ onOpen: rw.wire, title: `🎉 ${T.a.name.replace('Eine ', '')} geschafft!`, html: `<p>${rw.bad ? 'Die Reitschüler waren heute etwas durcheinander…' : `Deine Reitschüler sagen: <i>„Danke, ${p.name}! Du bist die beste Reitlehrerin! 💖“</i>`}</p><p class="bigstar">${'⭐'.repeat(Math.min(10, st))}</p><p>Du bekommst <b>${st} Sterne</b>. (👍 ${T.score} richtig · ❌ ${T.miss} daneben)</p>${rw.html}` });
