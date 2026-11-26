@@ -1,5 +1,5 @@
 // Regenbogenhof – Offline-Speicher. Bei jeder Spieländerung VERSION hochzählen.
-const VERSION = 'rbh-17';
+const VERSION = 'rbh-18';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/style.css', 'vendor/three.min.js',
   'js/data.js', 'js/textures.js', 'js/models.js', 'js/world.js', 'js/npc.js', 'js/ui.js',
   'js/tasks.js', 'js/game.js', 'js/abenteuer.js', 'js/welten.js',

@@ -2,7 +2,8 @@
 // ===== Menüs, Anmeldung, Figur-Editor, Anzeigen =====
 const UI = {};
 const $ = id => document.getElementById(id);
-const SAVE_KEY = 'regenbogenhof_spielstaende_v1';
+const SAVE_KEY = 'regenbogenhof_spielstaende_v1'; // NIE ändern – sonst sind alle Spielstände weg
+const LAST_KEY = 'regenbogenhof_zuletzt_v1';
 
 // ---------- Töne ----------
 UI.ac = null;

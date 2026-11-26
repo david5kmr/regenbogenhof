@@ -32,7 +32,15 @@ Game.init = function () {
   Game.setupInput(); Game.drawMapBase();
   addEventListener('resize', () => { r.setSize(innerWidth, innerHeight); Game.camera.aspect = innerWidth / innerHeight; Game.camera.updateProjectionMatrix(); });
   Game.clock = new THREE.Clock(); Game.loop();
-  UI.showLogin(Game.login);
+  // Zuletzt gespielten Spielstand direkt fortsetzen (kein erneutes Auswählen nach Updates)
+  let last = null; try { last = localStorage.getItem(LAST_KEY); } catch (e) { }
+  const all = UI.loadAll();
+  if (last && all[last]) { $('login').style.display = 'none'; Game.start(all[last], false); }
+  else UI.showLogin(Game.login);
+  // Beim Schließen/Wegwischen der App sicherheitshalber speichern
+  const flush = () => { if (Game.p && G.mode !== 'login') Game.save(); };
+  addEventListener('pagehide', flush);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
 };
 
 // ---------- Profile ----------
@@ -61,6 +69,7 @@ Game.itemOnHorse = id => { const g = Game.hs.gear; return (id === 'halfter' && g
 Game.stars = function (n, msg) { Game.p.stars += n; UI.sfx('star'); UI.toast(`${'⭐'.repeat(n)} ${msg || ''}`); Game.save(); };
 
 Game.start = function (p, first) {
+  try { localStorage.setItem(LAST_KEY, p.name); } catch (e) { }
   Game.p = p; p.inv = p.inv || {}; p.extra = p.extra || []; p.karre = p.karre || 'leer'; p.d = p.d || Game.freshDay(); p.d.f = p.d.f || {};
   if (Game.player) Game.player.person.dispose(); if (Game.horse) Game.horse.dispose(); Game.extras.forEach(e => e.horse.dispose()); Game.extras = [];
   const person = new Person(p.char); Game.scene.add(person.group);
@@ -355,7 +364,7 @@ Game.setupInput = function () {
   // Knöpfe
   $('tWeather').onclick = () => { if (G.mode === 'play' && !Tasks.cur) Game.chooseWeather(); }; $('bMap').onclick = () => Game.bigMap(); $('mini').onclick = () => Game.bigMap();
   $('bHelp').onclick = () => UI.modal({ title: '❓ Hilfe', wide: true, html: Game.controlsHtml() + `<p>Der Tag auf dem Hof: 🌅 <b>Morgen</b> – eintragen & füttern · ☀️ <b>Tag</b> – Pferd fertig machen & reiten · 🌼 <b>Entspannungszeit</b> – Pferd auf die Koppel & Box ausmisten · 🌙 <b>Abend</b> – putzen, füttern, Decke drauf.</p><p>Zwischendurch kannst du im <b>Reiterstübchen</b> was trinken, auf den <b>Bänken</b> bei den Reitstunden zuschauen, im <b>Park</b> mit den Ponys spazieren und im <b>Hofladen</b> Leckerlis holen.</p>` });
-  $('bExit').onclick = () => { Game.save(); location.reload(); };
+  $('bExit').onclick = () => { Game.save(); try { localStorage.removeItem(LAST_KEY); } catch (e) { } location.reload(); };
   $('bAvatar').onclick = () => { UI.sfx('click'); Game.editAvatar(); };
   document.querySelectorAll('[data-gait]').forEach(b => b.onclick = () => Game.setGait(b.dataset.gait)); $('bJump').onclick = () => Game.jump();
 };
