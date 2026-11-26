@@ -1,11 +1,18 @@
 # 🌈 Regenbogenhof – Linnis Reiterhof-Spiel
 
-## Starten
-Doppelklick auf **index.html** (öffnet sich im Browser, z. B. Chrome oder Safari).
-Internet muss an sein – die 3D-Technik wird beim Start geladen.
+## Starten – als App
+Adresse: **https://david5kmr.github.io/regenbogenhof/**
 
-Für iPad/Tablet: Ordner auf einen Webserver legen oder am Mac im Terminal:
-`python3 -m http.server 8765` im Spiel-Ordner und dann im Browser `http://<Mac-IP>:8765` öffnen.
+- **iPad:** in Safari öffnen → Teilen-Knopf (□↑) → **Zum Home-Bildschirm** → Hinzufügen. Danach einfach auf das Regenbogenhof-Symbol tippen.
+- **Mac:** in Safari öffnen → Menü **Ablage → Zum Dock hinzufügen**. Dann liegt die App im Dock und im Launchpad (Ordner ~/Programme).
+- Nach dem ersten Start geht das Spiel auch **ohne Internet**. Updates kommen automatisch, wenn Internet da ist.
+
+### Spielstand umziehen (z. B. vom alten claude.ai-Link in die App)
+Am alten Ort auf dem Anmeldebildschirm **📤 Spielstand mitnehmen** tippen (Code wird kopiert),
+dann in der App **📥 Spielstand einfügen** → Code einsetzen → Übernehmen.
+Jedes Gerät hat seinen eigenen Spielstand – so lässt er sich auch vom iPad auf den Mac übertragen.
+
+Zum Testen am Mac ohne Internet: im Spiel-Ordner `python3 -m http.server 8765`, dann `http://localhost:8765`.
 
 ## Anmelden & Weiterspielen
 Namen eingeben → Figur, Pferd (Rasse, Farbe, Muster, Mähne, Schweif), Ausrüstung und Futterplan aussuchen.
