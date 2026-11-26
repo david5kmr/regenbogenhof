@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Regenbogenhof">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#ff9ec7">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<title>Regenbogenhof</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=17">
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="login" class="screen"></div>
+
+<div id="creator" class="screen creator">
+  <div id="cview"></div>
+  <div id="cpanel" class="card"></div>
+</div>
+
+<div id="hud">
+  <div id="topbar">
+    <span class="pill" id="tDay">Tag 1</span>
+    <span class="pill" id="tTime">07:00</span>
+    <span class="pill lila" id="tPhase">Morgen</span>
+    <span class="pill" id="tWeather">☀️</span>
+    <span class="pill gold" id="tStars">⭐ 0</span>
+    <button class="pill btnp" id="bMap" title="Karte (M)">🗺️</button>
+    <button class="pill btnp" id="bHelp" title="Hilfe">❓</button>
+    <button class="pill btnp" id="bExit" title="Speichern & Abmelden">🚪</button>
+  </div>
+  <div id="banner"></div>
+  <div id="tasks"></div>
+  <canvas id="mini" width="180" height="180"></canvas>
+  <div id="actions"></div>
+  <div id="inv"></div>
+  <div id="lessonbox"></div>
+  <div id="ridebar">
+    <button class="gait" data-gait="halt">✋<span>Halt</span></button>
+    <button class="gait" data-gait="schritt">🐾<span>Schritt</span></button>
+    <button class="gait" data-gait="trab">💨<span>Trab</span></button>
+    <button class="gait" data-gait="galopp">⚡<span>Galopp</span></button>
+    <button class="gait jump" id="bJump">🚧<span>Springen</span></button>
+  </div>
+  <div id="joy"><div id="knob"></div></div>
+  <button id="bAvatar" title="Figur ändern"><span>👧</span><b>Ich</b></button>
+</div>
+
+<div id="taskui"></div>
+<div id="bubbles"></div>
+<div id="toasts"></div>
+<div id="bigflash"></div>
+<div id="cursorTool"></div>
+<div id="modal"></div>
+<div id="fade"></div>
+
+<script src="vendor/three.min.js"></script>
+<script src="js/data.js?v=17"></script>
+<script src="js/textures.js?v=17"></script>
+<script src="js/models.js?v=17"></script>
+<script src="js/world.js?v=17"></script>
+<script src="js/npc.js?v=17"></script>
+<script src="js/ui.js?v=17"></script>
+<script src="js/tasks.js?v=17"></script>
+<script src="js/game.js?v=17"></script>
+<script src="js/abenteuer.js?v=17"></script>
+<script src="js/welten.js?v=17"></script>
+<script>
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
