@@ -81,6 +81,8 @@ function gableRoof(g, x1, z1, x2, z2, h, rise, roofColor, wallMat, ridge = 'x') 
   }
   return roof;
 }
+// Öffnungen in der Stallrückwand: Durchgang von der Innenbox in den Außen-Auslauf (Paddockbox)
+const PADDOCK_GAPS = (x0, w, n) => Array.from({ length: n }, (_, i) => { const cx = x0 + w * i + w / 2; return [cx - 1.05, cx + 0.35]; });
 function makeBuilding(o) {
   const g = new THREE.Group(); World.scene.add(g);
   const h = o.h || 4, th = 0.3; const wm = stdMat(o.wall, { map: TEX.planks, roughness: 0.85 }); const trim = stdMat(o.trim || '#ffffff');
@@ -97,7 +99,7 @@ function makeBuilding(o) {
   };
   (d.N || []).forEach(q => lintel('x', o.z1, q[0], q[1])); (d.S || []).forEach(q => lintel('x', o.z2, q[0], q[1]));
   (d.W || []).forEach(q => lintel('z', o.x1, q[0], q[1])); (d.E || []).forEach(q => lintel('z', o.x2, q[0], q[1]));
-  if (!o.noDoors) for (const [side, ax, fixed] of [['N', 'x', o.z1], ['S', 'x', o.z2], ['W', 'z', o.x1], ['E', 'z', o.x2]]) (d[side] || []).forEach(q => makeGate({ ax, fixed, a: q[0], b: q[1], kind: q[1] - q[0] > 3.2 ? 'barn' : 'door', h: dh - 0.05, color: o.doorColor || shade(o.wall, -0.25), name: (o.sign || 'Tür') }, g));
+  if (!o.noDoors) for (const [side, ax, fixed] of [['N', 'x', o.z1], ['S', 'x', o.z2], ['W', 'z', o.x1], ['E', 'z', o.x2]]) (o.noGate && o.noGate.includes(side) ? [] : d[side] || []).forEach(q => makeGate({ ax, fixed, a: q[0], b: q[1], kind: q[1] - q[0] > 3.2 ? 'barn' : 'door', h: dh - 0.05, color: o.doorColor || shade(o.wall, -0.25), name: (o.sign || 'Tür') }, g));
   for (const [x, z] of [[o.x1, o.z1], [o.x2, o.z1], [o.x1, o.z2], [o.x2, o.z2]]) bx(0.4, h, 0.4, trim, x, h / 2, z, g);
   bx(o.x2 - o.x1 + 0.4, 0.2, 0.4, trim, (o.x1 + o.x2) / 2, h, o.z2, g); bx(o.x2 - o.x1 + 0.4, 0.2, 0.4, trim, (o.x1 + o.x2) / 2, h, o.z1, g);
   // Fenster mit Blumenkästen
@@ -368,10 +370,10 @@ World.build = function (scene) {
   const trailS = smoothPts(trail, 5); World.trailPts = trailS; World.trailPath = makePath(trailS.slice(0, -1), true);
   ribbon(trailS, 4.2, dirtM, 0.025);
   const conn = smoothPts([[-69, -48], [-62, -60], [-50, -78], [-40, -90]], 5); World.connPts = conn; ribbon(conn, 3.6, dirtM, 0.026);
-  ribbon(smoothPts([[-24, -30], [-16, -34], [-8, -38]], 4), 3.6, dirtM, 0.027);
+  ribbon(smoothPts([[-21, -32], [-16, -35.5], [-8, -38]], 4), 3.6, dirtM, 0.027);
 
   // ---------- Pferdestall ----------
-  const psG = makeBuilding({ x1: -18, z1: -26, x2: 18, z2: -12, h: 4.2, wall: '#d8434a', roof: '#7b4a3a', roofH: 3, doors: { S: [[-2.5, 2.5]], E: [[-19.5, -16.5]], W: [[-19.5, -16.5]] }, win: ['S', 'N'], zone: 'pferdestall', sign: '🐴 Pferdestall', signPos: [0, 3.6, -11.75] });
+  const psG = makeBuilding({ x1: -18, z1: -26, x2: 18, z2: -12, h: 4.2, wall: '#d8434a', roof: '#7b4a3a', roofH: 3, doors: { S: [[-2.5, 2.5]], E: [[-19.5, -16.5]], W: [[-19.5, -16.5]], N: PADDOCK_GAPS(-18, 4.5, 8) }, noGate: ['N'], win: ['S'], zone: 'pferdestall', sign: '🐴 Pferdestall', signPos: [0, 3.6, -11.75] });
   World.boxes = makeBoxRow(psG, -18, 18, -26, -20, 8, 'pferdestall', woodM);
   World.OWN = 4; World.ownBox = World.boxes[4];
   // Sattelkammer
@@ -402,7 +404,7 @@ World.build = function (scene) {
   const tieSign = makeSign('Anbindeplatz', { w: 1.8, h: 0.45, y: 1.6, border: '#18c6b5' }); tieSign.position.set(12, 0, -8); scene.add(tieSign);
 
   // ---------- Reitstall (Schulpferde) & Ponystall ----------
-  const rsG = makeBuilding({ x1: -46, z1: -26, x2: -24, z2: -12, h: 4, wall: '#4aa3df', roof: '#355f8a', roofH: 2.6, doors: { S: [[-37, -33]] }, win: ['S'], zone: 'reitstall', sign: '🏇 Reitstall', signPos: [-35, 3.5, -11.75] });
+  const rsG = makeBuilding({ x1: -46, z1: -26, x2: -24, z2: -12, h: 4, wall: '#4aa3df', roof: '#355f8a', roofH: 2.6, doors: { S: [[-37, -33]], N: PADDOCK_GAPS(-46, 4.4, 5) }, noGate: ['N'], win: ['S'], zone: 'reitstall', sign: '🏇 Reitstall', signPos: [-35, 3.5, -11.75] });
   World.otherBoxes.push(...makeBoxRow(rsG, -46, -24, -26, -20, 5, 'reitstall', woodM));
   const pyG = makeBuilding({ x1: -44, z1: 2, x2: -28, z2: 12, h: 3.5, wall: '#ff8fc1', roof: '#b0407a', roofH: 2.2, doors: { E: [[7.5, 10.5]] }, win: ['S', 'W'], winStep: 3.5, zone: 'ponystall', sign: '🦄 Ponystall', signPos: [-27.75, 3.0, 9], signRot: Math.PI / 2 });
   World.ponyBoxes = makeBoxRow(pyG, -44, -28, 2, 6, 4, 'ponystall', woodM);

@@ -20,38 +20,8 @@ World.build = function (scene) {
   const g = new THREE.Group(); scene.add(g);
   const wood = stdMat('#8a5a32', { map: TEX.planks, roughness: 0.85 }), dark = stdMat('#5a3a20', { map: TEX.planks, roughness: 0.9 }), white = stdMat('#efe9df', { roughness: 0.9 });
   const roofM = stdMat('#5b4a42', { roughness: 0.8 }), metal = stdMat('#3a3a3e', { metalness: 0.6, roughness: 0.4 });
-  // Außenboxen direkt an der Rückseite (Norden) von Pferdestall und Reitstall: Tür nach draußen, Kopf schaut raus
-  const D = 3.6, w = 3.6, coolers = ['#24365e', '#6b1f2a', '#1f4a3a', '#3a3a44', '#5a2a5a', '#2a4a6a'];
-  const outRow = (xa, n, zWall, nHorses, label) => {
-    const zd = zWall - D, xb = xa + n * w;
-    for (const x of [xa, xb]) { bx(0.2, 2.8, D, white, x, 1.4, zWall - D / 2, g); addCol(x - 0.12, zd, x + 0.12, zWall); }
-    // Pultdach mit Überstand und Pfosten
-    const roof = bx(xb - xa + 0.6, 0.16, D + 2.0, roofM, (xa + xb) / 2, 3.1, zWall - (D + 2.0) / 2 + 0.2, g); roof.rotation.x = 0.13;
-    for (let i = 0; i <= n; i++) bx(0.16, 2.75, 0.16, wood, xa + i * w, 1.37, zd - 1.6, g);
-    flat(xa, zd - 1.8, xb, zWall, stdMat('#ffffff', { map: TEX.concrete }), 0.03);
-    for (let i = 0; i < n; i++) {
-      const xc = xa + i * w + w / 2;
-      if (i > 0) { bx(0.16, 2.6, D, white, xa + i * w, 1.3, zWall - D / 2, g); addCol(xa + i * w - 0.09, zd, xa + i * w + 0.09, zWall); }
-      flat(xa + i * w + 0.1, zd + 0.1, xa + (i + 1) * w - 0.1, zWall - 0.1, stdMat('#ffffff', { map: TEX.straw }), 0.05);
-      bx(0.9, 0.35, 0.5, metal, xc + 1.0, 0.9, zWall - 0.4, g); // Futtertrog
-      // Tür: unten Holz, oben offen, Gitter an den Seiten
-      bx(w - 0.2, 1.35, 0.12, dark, xc, 0.68, zd, g); addCol(xc - w / 2, zd - 0.1, xc + w / 2, zd + 0.1);
-      for (const sd of [-1, 1]) bx(0.6, 1.25, 0.12, wood, xc + sd * (w / 2 - 0.4), 2.0, zd, g);
-      bx(w - 0.1, 0.12, 0.14, wood, xc, 2.62, zd, g);
-      // Abschwitzdecke über der Tür
-      const cm = stdMat(coolers[(i + n) % coolers.length], { roughness: 1 });
-      const cl = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.9, 0.06, 8, 8, 1), cm); cl.position.set(xc + 0.3, 1.02, zd - 0.12); cl.castShadow = true; g.add(cl);
-      { const pp = cl.geometry.attributes.position; for (let k = 0; k < pp.count; k++) { const y = pp.getY(k), x = pp.getX(k); pp.setZ(k, pp.getZ(k) - Math.sin(x * 6) * 0.03 - (0.45 - y) * 0.06); } cl.geometry.computeVertexNormals(); }
-      bx(1.7, 0.04, 0.07, stdMat('#d8c08a'), xc + 0.3, 0.6, zd - 0.16, g);
-      // Halfter am Haken neben der Tür
-      mesh(new THREE.TorusGeometry(0.11, 0.025, 6, 14), stdMat(pick(['#9b5cff', '#ff5fa2', '#2f6fd8', '#3cb84a'])), g, xc - 1.25, 1.45, zd - 0.12, false);
-      const look = randomLook(false); const sign = makeSign(i < nHorses ? look.name : 'frei', { posts: false, y: 0, w: 1.0, h: 0.28, border: '#8a5a32', bg: '#f6e2bb', fg: '#5a3418' }); sign.position.set(xc, 2.85, zd - 0.08); sign.rotation.y = Math.PI; g.add(sign);
-      if (i < nHorses) { const h = new Horse(look, randomTack()); h.group.position.set(xc, 0, zd + 1.55 * (h.S || 1)); h.heading = Math.PI; scene.add(h.group); World.outHorses.push({ h, t: rand(10) }); }
-    }
-    const s = makeSign(label, { w: 2.6, h: 0.55, y: 1.9, border: '#8a5a32' }); s.position.set(xa - 1.4, 0, zd - 1.2); s.rotation.y = Math.PI; scene.add(s);
-  };
-  outRow(-10.8, 6, -26.1, 4, '🐴 Außenboxen');
-  outRow(-45, 5, -26.1, 3, '🏇 Außenboxen Schulpferde');
+  // Paddockboxen: jede Box hat hinten eine Außentür und dahinter einen eigenen Auslauf im Freien
+  Heim.buildPaddocks(scene, g, { white, wood, dark, roofM, metal });
   // Sattelkammer im blauen Reitstall (für die Schulpferde)
   { const skM = stdMat('#f3d9a8', { map: TEX.planks });
     wallLine(g, skM, 'z', -40.5, -20, -12, [[-17.6, -15.6]], 2.5, 0.2); wallLine(g, skM, 'x', -20, -46, -40.5, [], 2.5, 0.2);
@@ -916,3 +886,110 @@ Heim.decorate = function (g, x1, z1, z2) {
   { const hd = new THREE.Group(); hd.position.set(x1 + 4.55, 0.95, z2 - 0.33); g.add(hd); mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.18, 10), M('#ff5fa2'), hd).rotation.z = Math.PI / 2; mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.14, 8), M('#ff5fa2'), hd, 0.05, -0.08, 0); }
   { const pl = mesh(new THREE.CylinderGeometry(0.16, 0.12, 0.3, 12), M('#ffffff'), g, x1 + 6.6, 0.15, zb + 3.4); for (let k = 0; k < 7; k++) { const lf = mesh(new THREE.SphereGeometry(0.1, 6, 5), M('#3f8a3a'), g, x1 + 6.6 + rand(-0.1, 0.1), 0.4 + rand(0, 0.4), zb + 3.4 + rand(-0.1, 0.1), false); lf.scale.set(0.6, 1.5, 0.6); } }
 };
+
+// ---------------------------------------------------------------
+// 9) Paddockboxen: Innenbox + Außen-Auslauf, dazwischen eine Außentür (morgens auf, abends zu)
+// ---------------------------------------------------------------
+Heim.pdoors = [];
+Heim.buildPaddocks = function (scene, g, M) {
+  const ZW = -26.15, ZO = -30.4, sand = stdMat('#e8d6b0', { map: TEX.dirt, roughness: 1 }), bars = stdMat('#3a3a48', { metalness: 0.6, roughness: 0.4 });
+  const coolers = ['#24365e', '#6b1f2a', '#1f4a3a', '#3a3a44', '#5a2a5a', '#2a4a6a'];
+  const boxes = World.boxes.concat(World.otherBoxes.filter(b => b.stable === 'reitstall'));
+  const rows = [World.boxes, World.otherBoxes.filter(b => b.stable === 'reitstall')];
+  rows.forEach(row => {
+    const xa = row[0].x0, xb = row[row.length - 1].x1;
+    // Vordach über dem ersten Teil des Auslaufs
+    const rf = bx(xb - xa + 0.4, 0.14, 1.9, M.roofM, (xa + xb) / 2, 2.85, ZW - 0.85, g); rf.rotation.x = 0.16;
+    row.forEach((b, i) => {
+      // Trennwände: unten Holz, oben Gitter
+      for (const x of (i === 0 ? [b.x0, b.x1] : [b.x1])) {
+        bx(0.14, 1.3, ZW - ZO, M.wood, x, 0.65, (ZW + ZO) / 2, g); addCol(x - 0.08, ZO, x + 0.08, ZW);
+        for (let z = ZO + 0.2; z < ZW; z += 0.28) bx(0.025, 0.85, 0.025, bars, x, 1.72, z, g); bx(0.1, 0.08, ZW - ZO, M.wood, x, 2.16, (ZW + ZO) / 2, g);
+        bx(0.18, 2.2, 0.18, M.wood, x, 1.1, ZO, g);
+      }
+      // Auslauf-Boden, vorne Holzwand mit Tränke
+      flat(b.x0 + 0.07, ZO, b.x1 - 0.07, ZW, sand, 0.04, 3, false);
+      bx(b.x1 - b.x0, 1.3, 0.14, M.wood, b.cx, 0.65, ZO, g); bx(b.x1 - b.x0, 0.1, 0.2, M.wood, b.cx, 1.33, ZO, g); addCol(b.x0, ZO - 0.08, b.x1, ZO + 0.08);
+      bx(0.6, 0.3, 0.35, M.metal, b.x1 - 0.5, 0.75, ZO + 0.3, g);
+      // Abschwitzdecke über der vorderen Wand
+      const cm = stdMat(coolers[(i + row.length) % coolers.length], { roughness: 1 });
+      const cl = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.8, 0.05, 8, 6, 1), cm); cl.position.set(b.cx + 0.4, 1.0, ZO - 0.1); g.add(cl);
+      { const pp = cl.geometry.attributes.position; for (let k = 0; k < pp.count; k++) { const y = pp.getY(k), x = pp.getX(k); pp.setZ(k, pp.getZ(k) - Math.sin(x * 6) * 0.025 - (0.4 - y) * 0.05); } cl.geometry.computeVertexNormals(); }
+      // Außentür (Schiebetür) in der Stallwand
+      const gx0 = b.cx - 1.05, gx1 = b.cx + 0.35, door = new THREE.Group(); door.position.set((gx0 + gx1) / 2, 0, ZW - 0.12); g.add(door);
+      bx(gx1 - gx0, 2.4, 0.08, M.dark, 0, 1.2, 0, door); bx(gx1 - gx0 - 0.1, 0.1, 0.1, M.white, 0, 0.3, -0.03, door); bx(gx1 - gx0 - 0.1, 0.1, 0.1, M.white, 0, 2.1, -0.03, door);
+      const d1 = bx(Math.hypot(gx1 - gx0 - 0.1, 1.7), 0.1, 0.1, M.white, 0, 1.2, -0.03, door); d1.rotation.z = Math.atan2(1.7, gx1 - gx0 - 0.1);
+      mesh(new THREE.SphereGeometry(0.05, 8, 6), stdMat('#d8b45a', { metalness: 0.8 }), door, (gx1 - gx0) / 2 - 0.15, 1.15, -0.08, false);
+      bx(3.0, 0.06, 0.06, bars, b.cx + 0.4, 2.45, ZW - 0.2, g); // Laufschiene
+      const col = { x1: gx0, z1: ZW - 0.2, x2: gx1, z2: ZW + 0.1 }; World.colliders.push(col);
+      Heim.pdoors.push({ box: b, door, col, x0: (gx0 + gx1) / 2, open: false, cur: 0, own: b === World.ownBox, gapX: (gx0 + gx1) / 2, outZ: (ZW + ZO) / 2 - 0.2, front: V(b.cx, ZO - 1.2), h: null, hz: 'in', t: rand(4, 12) });
+    });
+  });
+};
+Heim.ownPD = () => Heim.pdoors.find(d => d.box === World.ownBox);
+Heim.setPDoor = function (d, open) {
+  if (!d) return; d.open = open; d.col.off = open;
+  if (!open) { const h = Heim.pdHorse(d); if (h && d.hz !== 'in') { d.want = 'in'; d.closeWhenIn = true; d.open = true; d.col.off = true; } }
+  if (d.own && Game.f) { if (open) Game.f.paddockOpened = true; }
+};
+Heim.pdHorse = function (d) {
+  if (d.own) return (Game.hs && Game.hs.where === 'box') ? Game.horse : null;
+  const e = (NPC.boxHorses || []).find(o => o.box === d.box); return e && e.state === 'box' ? e.h : null;
+};
+// Türen bewegen, Pferde gehen raus in den Auslauf und wieder rein
+const _wUpdPD = World.update;
+World.update = function (dt, t, px, pz) {
+  _wUpdPD(dt, t, px, pz); if (!Heim.pdoors.length || !Game.p) return;
+  const ph = Game.p.phase, dayOpen = ph === 'tag' || ph === 'entspannung';
+  Heim.pdoors.forEach(d => {
+    // fremde Boxen macht das Stallpersonal tagsüber auf und abends zu
+    if (!d.own && !d.closeWhenIn && d.open !== dayOpen) Heim.setPDoor(d, dayOpen);
+    const tgt = d.open ? 1 : 0; d.cur += clamp(tgt - d.cur, -dt * 1.5, dt * 1.5); d.door.position.x = d.x0 + d.cur * 1.45;
+    const h = Heim.pdHorse(d); if (!h) { d.hz = 'in'; return; }
+    if (dist2(px, pz, d.box.cx, d.box.cz) > 80) return;
+    const p = h.group.position; if (dist2(p.x, p.z, d.box.inside.x, d.box.inside.z) > 9 && d.hz === 'in') return; // Pferd ist gerade woanders
+    // eigenes Pferd kommt rein, wenn du an die Boxentür kommst
+    if (d.own && dist2(px, pz, d.box.door.x, d.box.door.z) < 3.2 && d.hz !== 'in') d.want = 'in';
+    d.t -= dt; if (d.open && !d.closeWhenIn && d.t < 0) { d.t = rand(10, 25); d.want = d.hz === 'out' ? 'in' : (Math.random() < 0.7 ? 'out' : 'in'); }
+    if (!d.open) d.want = 'in';
+    if (d.want && d.want !== d.hz) {
+      const wantOut = d.want === 'out'; const wp = wantOut ? (Math.abs(p.x - d.gapX) > 0.2 ? V(d.gapX, -24.4) : V(d.gapX, d.outZ)) : (p.z < -24.8 ? V(d.gapX, -24.4) : V(d.box.inside.x, d.box.inside.z));
+      const dx = wp.x - p.x, dz = wp.z - p.z, dd = Math.hypot(dx, dz);
+      if (dd < 0.12) { if ((wantOut && wp.z === d.outZ) || (!wantOut && wp.x === d.box.inside.x && wp.z === d.box.inside.z)) { d.hz = d.want; d.want = null; h.speed = 0; h.heading = wantOut ? Math.PI + rand(-0.3, 0.3) : (d.box.dir > 0 ? 0 : Math.PI); if (!wantOut && d.closeWhenIn) { d.closeWhenIn = false; d.open = false; d.col.off = false; } } }
+      else { const sp = Math.min(1.1, dd * 3); p.x += dx / dd * sp * dt; p.z += dz / dd * sp * dt; h.heading += angDiff(h.heading, Math.atan2(dx, dz)) * Math.min(1, dt * 6); h.speed = sp; h.gait = 'schritt'; d.hz = 'moving'; }
+    }
+  });
+};
+// Knöpfe: Außentür auf/zu (an der Boxentür im Stall oder draußen am Auslauf)
+const _actPD = Game.actions;
+Game.actions = function () {
+  const A = _actPD(); if (Adv.away() || !Game.p || Game.player.mode !== 'walk' || Game.player.bike) return A;
+  const pp = Game.player.pos; let best = null, bd = 3.2;
+  Heim.pdoors.forEach(d => { for (const q of [d.box.door, d.front]) { const dd = dist2(pp.x, pp.z, q.x, q.z); if (dd < bd) { bd = dd; best = d; } } });
+  if (best) { const nm = best.own ? Game.horse.look.name : ((Heim.pdHorse(best) || {}).look || {}).name; const ph = Game.p.phase;
+    const hint = best.own && ((ph === 'morgen' && !best.open) || (ph === 'abend' && best.open));
+    A.unshift({ icon: best.open ? '🚪' : '🌤️', label: best.open ? `Außentür zumachen${nm ? ' (' + nm + ')' : ''}` : `Außentür aufmachen${nm ? ' (' + nm + ')' : ''}`, fn: () => { Heim.setPDoor(best, !best.open); UI.sfx('click'); UI._actSig = ''; if (best.own) UI.toast(best.open ? `🌤️ ${Game.horse.look.name} kann jetzt raus in den Auslauf!` : `🌙 Außentür zu – ${Game.horse.look.name} ist drinnen.`); }, cls: hint ? 'pink' : '' }); }
+  return A;
+};
+// Aufgaben: morgens aufmachen, abends zumachen
+const _goalPD = Game.goal;
+Game.goal = function () {
+  const gl = _goalPD(); if (Adv.away() || !Game.p || Game.player.mode === 'ride' || Game.leadingExtra) return gl; const f = Game.f, ph = Game.p.phase, d = Heim.ownPD(); if (!d) return gl;
+  if (ph === 'morgen' && f.signed && f.morningFed && !f.paddockOpened && Game.hs.where === 'box') return { p: World.ownBox.door, t: `🌤️ Mach die Außentür hinten in der Box auf – dann kann ${Game.horse.look.name} raus` };
+  if (ph === 'abend' && d.open && Game.hs.where === 'box') return { p: World.ownBox.door, t: '🌙 Mach die Außentür hinten in der Box zu' };
+  return gl;
+};
+const _tlPD = Game.taskList;
+Game.taskList = function () {
+  const L = _tlPD(), ph = Game.p.phase, d = Heim.ownPD(); if (!d) return L;
+  if (ph === 'morgen') L.push(['🌤️ Außentür aufmachen', !!Game.f.paddockOpened]);
+  if (ph === 'abend') L.splice(Math.max(0, L.length - 1), 0, ['🚪 Außentür zumachen', !d.open]);
+  return L;
+};
+const _cpPD = Game.checkPhase;
+Game.checkPhase = function () {
+  const f = Game.f; if (Game.p.phase === 'morgen' && !f.paddockOpened && Heim.ownPD()) { const mf = f.morningFed; f.morningFed = false; try { _cpPD(); } finally { f.morningFed = mf; } return; }
+  _cpPD();
+};
+const _dcPD = Game.dayComplete;
+Game.dayComplete = function () { const d = Heim.ownPD(); return _dcPD() && !(d && d.open); };
