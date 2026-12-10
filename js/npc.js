@@ -19,7 +19,8 @@ function mount(person, horse) {
 }
 function dismount(person, horse, scene) { horse.body.remove(person.group); scene.add(person.group); person.group.scale.setScalar(person.ps); person.anim = 'idle'; person.setHelmet(false); horse.riderHands = null; horse.rider = null; }
 
-NPC.say = function (obj, text, dur = 3.5, color) {
+NPC.say = function () { }; // keine Sprechblasen mehr
+NPC._sayOld = function (obj, text, dur = 3.5, color) {
   const el = document.createElement('div'); el.className = 'bubble'; el.textContent = text; if (color) el.style.borderColor = color;
   document.getElementById('bubbles').appendChild(el);
   const b = { obj, el, t: dur }; NPC.bubbles = NPC.bubbles.filter(x => { if (x.obj === obj) { x.el.remove(); return false; } return true; }); NPC.bubbles.push(b);

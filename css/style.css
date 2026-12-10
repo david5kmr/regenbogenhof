@@ -173,3 +173,15 @@ html, body { overscroll-behavior:none; -webkit-user-select:none; -webkit-touch-c
 table.rank { width:100%; border-collapse:collapse; margin:8px 0; font-size:16px; }
 table.rank td { padding:6px 8px; border-bottom:2px dashed #eadff5; }
 table.rank tr.me td { background:#fff3c2; font-weight:700; }
+/* Sachen zum Pferd ziehen */
+.dragtray { display:flex; justify-content:center; padding:6px 0; }
+.dragitem { touch-action:none; user-select:none; -webkit-user-select:none; cursor:grab; width:96px; height:84px; border-radius:18px; background:#fff; box-shadow:0 4px 14px rgba(0,0,0,.18), 0 0 0 3px #c9a27a inset; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:38px; }
+.dragitem small { font-size:12px; font-weight:700; color:#5a3418; }
+.dragitem.ghost { position:fixed; z-index:99; pointer-events:none; transform:translate(-50%,-50%) scale(1.05); opacity:.92; }
+#bubbles { display:none; }
+
+/* Kleiderschrank */
+.wrow { margin: 6px 0 10px; }
+.wsw { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 6px; }
+.wsw button { width: 42px; height: 42px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 1px 5px rgba(0,0,0,.3); padding: 0; cursor: pointer; }
+.wsw button.on { border-color: #ff5fa2; transform: scale(1.12); box-shadow: 0 0 0 3px rgba(255,95,162,.35); }

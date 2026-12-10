@@ -1,4 +1,5 @@
 'use strict';
+if (THREE.ColorManagement) THREE.ColorManagement.legacyMode = false; // echte Farben (sRGB) statt verwaschener Pastelltöne
 // ===== Grunddaten für das Spiel =====
 const GAME_TITLE = 'Regenbogenhof'; // Name kann Linni später ändern
 const G = { mode: 'login', time: 0 };

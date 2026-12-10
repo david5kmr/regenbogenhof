@@ -66,7 +66,7 @@ Game.has = id => (Game.p.inv[id] || 0) > 0;
 Game.give = (id, n = 1) => { Game.p.inv[id] = (Game.p.inv[id] || 0) + n; Game.refreshCarry(); };
 Game.take = (id, n = 1) => { Game.p.inv[id] = Math.max(0, (Game.p.inv[id] || 0) - n); if (!Game.p.inv[id]) delete Game.p.inv[id]; Game.refreshCarry(); };
 Game.itemOnHorse = id => { const g = Game.hs.gear; return (id === 'halfter' && g.halter) || (id === 'sattel' && g.saddle) || (id === 'satteldecke' && g.pad) || (id === 'trense' && g.bridle) || (id === 'decke' && g.blanket); };
-Game.stars = function (n, msg) { Game.p.stars += n; UI.sfx('star'); UI.toast(`${'⭐'.repeat(n)} ${msg || ''}`); Game.save(); };
+Game.stars = function (n, msg) { Game.p.stars += n; if (msg) UI.toast(String(msg).replace(/[⭐✨🌟]/gu, '').trim()); Game.save(); };
 
 Game.start = function (p, first) {
   try { localStorage.setItem(LAST_KEY, p.name); } catch (e) { }
@@ -301,11 +301,12 @@ Game.setupInput = function () {
       stopWalk(); clearTimeout(pd && pd.timer); const [a, b] = [...touches.values()]; pd = { mode: 'two', d: Math.hypot(a.x - b.x, a.y - b.y), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 }; return;
     }
     pd = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t0: performance.now(), mode: 'cam', id: e.pointerId };
-    if (T && T.kind === 'steps') { Tasks.stepTap(e.clientX, e.clientY); return; }
+    if (T && T.kind === 'steps') { if (Tasks.stepDown(e.clientX, e.clientY)) pd.mode = 'sdrag'; return; }
     if (T && T.kind === 'tap') { Tasks.tapAt(e.clientX, e.clientY); return; }
+    if (T && T.kind === 'groom' && T.tool === 'hufkratzer' && T.lifted == null) { Tasks.tapLeg(e.clientX, e.clientY); return; }
     if (T && T.kind === 'groom' && T.tool) {
       const tool = DATA.tools.find(x => x.id === T.tool);
-      const near = T.spots.some(sp => { if (sp.type !== tool.spot) return false; const p = sp.s.getWorldPosition(new THREE.Vector3()).project(Game.camera); return Math.hypot((p.x * 0.5 + 0.5) * innerWidth - e.clientX, (-p.y * 0.5 + 0.5) * innerHeight - e.clientY) < 90; });
+      const near = T.spots.some(sp => { if (sp.type !== tool.spot || (sp.type === 'hoof' && sp.leg !== T.lifted)) return false; const p = sp.s.getWorldPosition(new THREE.Vector3()).project(Game.camera); return Math.hypot((p.x * 0.5 + 0.5) * innerWidth - e.clientX, (-p.y * 0.5 + 0.5) * innerHeight - e.clientY) < 90; });
       Game.raycaster.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1), Game.camera);
       const hit = Game.raycaster.intersectObject(T.horse.group, true).some(x => !x.object.isSprite);
       if (near || hit) { pd.mode = 'rub'; return; }
@@ -333,6 +334,7 @@ Game.setupInput = function () {
       if (Game.player && Game.player.mode === 'ride') Game.joy.y = 0; // beim Reiten lenkt Wischen nur nach links/rechts
     }
     else if (pd.mode === 'rub') Tasks.rub(e.clientX, e.clientY, dx, dy);
+    else if (pd.mode === 'sdrag') Tasks.stepMove(dx, dy);
     else if (pd.mode === 'cam') rotateCam(dx, dy);
   });
   const up = e => {
@@ -343,6 +345,7 @@ Game.setupInput = function () {
       const dt2 = performance.now() - pd.t0, fx = e.clientX - pd.sx, fy = e.clientY - pd.sy;
       if (pd.mode === 'walk' && dt2 < 380 && Math.abs(fy) > 50 && Math.abs(fy) > Math.abs(fx) * 1.3) flickGait(fy < 0);
       if (pd.mode === 'walk') stopWalk();
+      if (pd.mode === 'sdrag') Tasks.stepUp();
       pd = null;
     }
   };
@@ -501,7 +504,8 @@ Game.finishSolo = function () {
 };
 
 // ---------- Effekte ----------
-Game.sparkle = function (p) { for (let i = 0; i < 6; i++) Game.addFx(TEX.sparkle, p.clone().add(new THREE.Vector3(rand(-0.3, 0.3), rand(0, 0.3), rand(-0.3, 0.3))), 0.3); };
+Game.sparkle = function () { };
+Game._sparkleOld = function (p) { for (let i = 0; i < 6; i++) Game.addFx(TEX.sparkle, p.clone().add(new THREE.Vector3(rand(-0.3, 0.3), rand(0, 0.3), rand(-0.3, 0.3))), 0.3); };
 // ---------- Das Pferd spricht liebe Worte (Sprechblase + Stimme) ----------
 Game.LOVE = {
   pet: ['{n}, danke, dass du mich streichelst! Das ist so lieb von dir. Ich hab dich so lieb! 💕', 'Oh, {n}, das tut so gut! Du bist die Beste! 💖', 'Hihi, {n}, das kitzelt schön! Ich hab dich lieb! 🥰', '{n}, bei dir fühle ich mich ganz sicher. Danke! 💗'],
@@ -510,6 +514,10 @@ Game.LOVE = {
   treat: ['Mmmh, {n}! Danke für das Leckerli! Ich hab dich so lieb! 🍎💕', '{n}, du bist die Allerbeste! Lecker! 💖'],
 };
 Game.horseLove = function (h, kind = 'pet', force) {
+  const now = performance.now(); if (!force && now - (Game._loveT || 0) < 2500) return; Game._loveT = now;
+  UI.sfx('nicker'); h.headTarget = kind === 'treat' ? 1 : 0.25; setTimeout(() => { if (h.headTarget !== 1 || kind !== 'treat') h.headTarget = 0; }, 1500);
+};
+Game._horseLoveOld = function (h, kind = 'pet', force) {
   const now = performance.now(); if (!force && now - (Game._loveT || 0) < (kind === 'groom' ? 9000 : 2500)) return; Game._loveT = now;
   const n = (Game.p && Game.p.name) || 'du'; const list = Game.LOVE[kind] || Game.LOVE.pet;
   let i = Math.floor(Math.random() * list.length); if (list.length > 1 && i === Game['_love_' + kind]) i = (i + 1) % list.length; Game['_love_' + kind] = i;
@@ -577,7 +585,8 @@ Game.fart = function (h, forceBig) {
   NPC.say(h.head, `${name}: ${big ? 'PFFFRRRRRRT! 💨💨' : 'Pfrrrt! 💨'}`, 3, '#8b5a2b');
   setTimeout(() => UI.toast(pick([`😂 Iiih, ${name} hat gepupst!`, `💨 Hihi! ${name} hatte wohl zu viele Äpfel!`, `😆 Uff! ${name} lässt einen fahren!`, `🙈 ${name}, also wirklich!`, `💨😂 Was für ein Pups, ${name}!`]), 3200), 600);
 };
-Game.updateFarts = function (dt) {
+Game.updateFarts = function () { };
+Game._updateFartsOld = function (dt) {
   if (G.mode !== 'play' || !Horse.all || !Game.player) return;
   Game.fartT -= dt; if (Game.fartT > 0) return;
   Game.fartT = rand(55, 130);
@@ -587,7 +596,8 @@ Game.updateFarts = function (dt) {
   const h = (Game.horse && near.includes(Game.horse) && Math.random() < 0.4) ? Game.horse : pick(near);
   Game.fart(h);
 };
-Game.hearts = function (h) { const p = h.head.getWorldPosition(new THREE.Vector3()); for (let i = 0; i < 5; i++) setTimeout(() => Game.addFx(TEX.heart, p.clone().add(new THREE.Vector3(rand(-0.4, 0.4), 0.3, rand(-0.4, 0.4))), 0.45), i * 150); };
+Game.hearts = function () { };
+Game._heartsOld = function (h) { const p = h.head.getWorldPosition(new THREE.Vector3()); for (let i = 0; i < 5; i++) setTimeout(() => Game.addFx(TEX.heart, p.clone().add(new THREE.Vector3(rand(-0.4, 0.4), 0.3, rand(-0.4, 0.4))), 0.45), i * 150); };
 Game.addFx = function (tex, p, s) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false })); sp.position.copy(p); sp.scale.set(s, s, 1); Game.scene.add(sp); Game.fx.push({ sp, t: 1.4 }); };
 Game.updateFx = function (dt) { Game.fx = Game.fx.filter(f => { f.t -= dt; f.sp.position.y += dt * 0.7; f.sp.material.opacity = Math.min(1, f.t); if (f.t <= 0) { Game.scene.remove(f.sp); f.sp.material.dispose(); return false; } return true; }); };
 Game.refreshCarry = function () {
@@ -697,6 +707,7 @@ Game.actions = function () {
   Game.freeActions(add, near);
   return A;
 };
+function afterRideCool(f) { return f.rode && f.afterCare && !f.cooler; }
 Game.horseActions = function (add) {
   const f = Game.f, hs = Game.hs, g = hs.gear, h = Game.horse, ph = Game.p.phase, w = hs.where;
   const needFeed = (ph === 'morgen' && !f.morningFed) || (ph === 'abend' && !f.eveningFed);
@@ -705,7 +716,8 @@ Game.horseActions = function (add) {
   add('💖', 'Streicheln', () => { Game.horseLove(h, 'pet', true); });
   const wantOut = (ph === 'tag' && Game.pending().length) || (ph === 'entspannung' && !f.toKoppel) || (ph === 'morgen' && f.morningFed && f.signed);
   if (w === 'box') {
-    if (g.blanket && ph !== 'abend') add('🧣', 'Decke abnehmen', () => Tasks.steps(h, '🧣 Decke abnehmen', STEP.blanketOff(h), () => { Game.give('decke'); UI.toast('Bring die Decke später zurück in die Sattelkammer.'); }), 'pink');
+    if (g.blanket && g.cooler) add('🟫', 'Abschwitzdecke abnehmen', () => Tasks.steps(h, '🟫 Abschwitzdecke abnehmen', STEP.coolerOff(h), () => { }), 'pink');
+    else if (g.blanket && ph !== 'abend') add('🧣', 'Decke abnehmen', () => Tasks.steps(h, '🧣 Decke abnehmen', STEP.blanketOff(h), () => { Game.give('decke'); UI.toast('Bring die Decke später zurück in die Sattelkammer.'); }), 'pink');
     else if (!g.halter && ph !== 'abend') {
       if (wantOut && !f.boxHoof && ph !== 'entspannung') add('🪝', 'Hufe auskratzen', () => { if (!Game.need(['putzkasten'], 'der ist in der Sattelkammer')) return; Tasks.groom(h, ['hoof'], 'Hufe auskratzen', () => { f.boxHoof = true; }); Game.camTask.pitch = 0.05; Game.camTask.tgtY = 0.35; }, 'pink');
       if (wantOut && (f.boxHoof || ph === 'entspannung')) add('🟣', 'Halfter anlegen', () => { if (ph === 'morgen' && !f.morningFed) { UI.toast('Erst füttern – es ist Fütterungszeit! 🥕'); return; } if (!Game.need(['halfter', 'strick'], 'die sind in der Sattelkammer')) return; Tasks.steps(h, '🟣 Halfter anlegen', STEP.halterOn(h), () => Game.take('halfter')); }, 'pink');
@@ -729,6 +741,8 @@ Game.horseActions = function (add) {
     if (g.saddle && g.bridle) add('🐴', 'Aufsitzen', () => Tasks.chooseRide((act, dur) => Game.mount(act, dur)), 'pink');
     if (g.saddle && !Game.pending().length) add('🏇', 'Absatteln', () => Tasks.steps(h, '🏇 Absatteln', STEP.saddleOff(h), () => { Game.give('sattel'); Game.give('satteldecke'); }), 'pink');
     else if (g.saddle) add('🏇', 'Absatteln', () => Tasks.steps(h, '🏇 Absatteln', STEP.saddleOff(h), () => { Game.give('sattel'); Game.give('satteldecke'); }));
+    if (f.rode && !g.saddle && !g.bridle && !g.blanket) add('🟫', 'Abschwitzdecke auflegen', () => Tasks.steps(h, '🟫 Abschwitzdecke auflegen', STEP.coolerOn(h), () => { f.cooler = true; UI.toast(`So kühlt ${h.look.name} langsam ab und erkältet sich nicht.`); }), afterRideCool(f) ? 'pink' : '');
+    if (g.blanket && g.cooler) add('🟫', 'Abschwitzdecke abnehmen', () => Tasks.steps(h, '🟫 Abschwitzdecke abnehmen', STEP.coolerOff(h), () => { }));
     if (g.bridle && !g.saddle) add('🔗', 'Abtrensen', () => Tasks.steps(h, '🔗 Abtrensen', STEP.bridleOff(h), () => { Game.give('trense'); Game.take('halfter'); }), 'pink');
     if (!g.halter && !g.bridle) add('🟣', 'Halfter anlegen', () => { if (!Game.need(['halfter'])) return; Tasks.steps(h, '🟣 Halfter anlegen', STEP.halterOn(h), () => Game.take('halfter')); }, 'pink');
     if (g.halter || g.bridle) add('🪢', 'Losbinden & führen', () => { hs.where = 'led'; Game.startLead(h); UI.sfx('click'); }, !Game.pending().length && !g.saddle && !g.bridle && (!f.rode || f.afterCare) ? 'pink' : '');
@@ -905,7 +919,7 @@ Game.loop = function () {
     if (ml > 0.05) {
       const run = Game.keys.ShiftLeft || Game.keys.ShiftRight || ml > 0.97;
       const swimming = World.inPond(pl.pos.x, pl.pos.z, 0.6);
-      const sp = (swimming ? 2.2 : run ? 5.6 : 3.4) * Math.min(1, ml); pl.pos.x += mx / ml * sp * dt; pl.pos.z += mz / ml * sp * dt; World.collide(pl.pos, 0.33);
+      const sp = (pl.bike ? (run ? 11 : 7.5) : swimming ? 2.2 : run ? 5.6 : 3.4) * Math.min(1, ml); pl.pos.x += mx / ml * sp * dt; pl.pos.z += mz / ml * sp * dt; World.collide(pl.pos, 0.33);
       person.group.rotation.y += angDiff(person.group.rotation.y, Math.atan2(mx, mz)) * Math.min(1, dt * 10); person.speed = sp;
       person.anim = Game.has('schubkarre') || Game.has('eimer') ? 'walkcarry' : (hs.where === 'led' || Game.leadingExtra) ? 'walklead' : 'walk';
       if (swimming) person.anim = 'swim';
@@ -1144,7 +1158,7 @@ const REWARDS = [
 ];
 Game.lessonReward = function (score, miss, fartHorse) {
   const p = Game.p; p.rewards = p.rewards || {};
-  if (miss >= 3 && miss > score && fartHorse) {
+  if (false) {
     setTimeout(() => Game.fart(fartHorse, true), 900);
     return { bad: true, html: `<p class="hint">💨😂 Oje! Heute ging ziemlich viel schief – <b>${fartHorse.look.name}</b> hat vor lauter Durcheinander einen <b>richtig fetten Pups</b> gemacht! Beim nächsten Mal klappt's bestimmt besser.</p>` };
   }

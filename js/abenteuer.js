@@ -35,7 +35,7 @@ function advTerrain(R, o) {
   const size = (R.half + 180) * 2, step = o.step || 4, n = Math.round(size / step);
   const geo = new THREE.PlaneGeometry(size, size, n, n); geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position, cols = [], c = new THREE.Color();
-  for (let i = 0; i < pos.count; i++) { const lx = pos.getX(i), lz = pos.getZ(i), y = R.h(lx, lz); pos.setY(i, y); o.color(c, lx, lz, y); c.convertSRGBToLinear(); cols.push(c.r, c.g, c.b); }
+  for (let i = 0; i < pos.count; i++) { const lx = pos.getX(i), lz = pos.getZ(i), y = R.h(lx, lz); pos.setY(i, y); o.color(c, lx, lz, y); cols.push(c.r, c.g, c.b); }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); geo.computeVertexNormals(); geo.translate(R.cx, 0, 0);
   if (o.map) scaleUV(geo, size / 5, size / 5);
   const m = new THREE.Mesh(geo, stdMat('#ffffff', { vertexColors: true, roughness: 1, map: o.map || null })); m.receiveShadow = true; World.scene.add(m); return m;

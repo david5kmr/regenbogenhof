@@ -14,7 +14,7 @@
 <title>Regenbogenhof</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=19">
+<link rel="stylesheet" href="css/style.css?v=20">
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -32,7 +32,7 @@
     <span class="pill" id="tTime">07:00</span>
     <span class="pill lila" id="tPhase">Morgen</span>
     <span class="pill" id="tWeather">☀️</span>
-    <span class="pill gold" id="tStars">⭐ 0</span>
+    <span class="pill gold" id="tStars" style="display:none">⭐ 0</span>
     <button class="pill btnp" id="bMap" title="Karte (M)">🗺️</button>
     <button class="pill btnp" id="bHelp" title="Hilfe">❓</button>
     <button class="pill btnp" id="bExit" title="Speichern & Abmelden">🚪</button>
@@ -63,17 +63,18 @@
 <div id="fade"></div>
 
 <script src="vendor/three.min.js"></script>
-<script src="js/data.js?v=19"></script>
-<script src="js/textures.js?v=19"></script>
-<script src="js/models.js?v=19"></script>
-<script src="js/world.js?v=19"></script>
-<script src="js/npc.js?v=19"></script>
-<script src="js/ui.js?v=19"></script>
-<script src="js/tasks.js?v=19"></script>
-<script src="js/game.js?v=19"></script>
-<script src="js/abenteuer.js?v=19"></script>
-<script src="js/welten.js?v=19"></script>
-<script src="js/freunde.js?v=19"></script>
+<script src="js/data.js?v=20"></script>
+<script src="js/textures.js?v=20"></script>
+<script src="js/models.js?v=20"></script>
+<script src="js/world.js?v=20"></script>
+<script src="js/npc.js?v=20"></script>
+<script src="js/ui.js?v=20"></script>
+<script src="js/tasks.js?v=20"></script>
+<script src="js/game.js?v=20"></script>
+<script src="js/abenteuer.js?v=20"></script>
+<script src="js/welten.js?v=20"></script>
+<script src="js/freunde.js?v=20"></script>
+<script src="js/alltag.js?v=20"></script>
 <script>
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

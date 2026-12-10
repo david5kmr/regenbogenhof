@@ -856,7 +856,7 @@ World.build = function (scene) {
       else if (rel < 16) c.copy(cF).lerp(cG2, nse * 0.5).lerp(cR, smooth01((rel - 8) / 8));
       else c.copy(cR).lerp(cR2, nse);
       if (wall > 58) c.lerp(cS, smooth01((wall - 58 + nse * 6) / 10));
-      c.convertSRGBToLinear(); cols.push(c.r, c.g, c.b);
+      cols.push(c.r, c.g, c.b);
     }
     geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); geo.computeVertexNormals();
     const terr = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1 })); terr.receiveShadow = true; scene.add(terr);

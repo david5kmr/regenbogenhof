@@ -2,7 +2,7 @@
 // ===== Minispiele & Räume: Putzen, Satteln, Trensen, Füttern, Ausmisten, Büro, Sattelkammer ... =====
 const Tasks = { cur: null };
 const SPOT = {
-  mud: { c: '#5a3a1a', s: 0.3 }, dust: { c: '#e0cc9e', s: 0.32 }, legmud: { c: '#4a3018', s: 0.2 }, hoof: { c: '#6b5038', s: 0.17 },
+  mud: { c: '#5a3a1a', s: 0.3 }, dust: { c: '#e0cc9e', s: 0.32 }, legmud: { c: '#4a3018', s: 0.2 }, hoof: { c: '#3a2818', s: 0.17 },
   tangle: { c: '#8a8a8a', s: 0.2 }, face: { c: '#b89a6a', s: 0.12 }, sweat: { c: '#ffffff', s: 0.32 },
 };
 function partOf(h, part) { return part === 'head' ? h.head : part === 'neck' ? h.neck : part === 'tail' ? h.tail : part.startsWith('leg') ? h.legs[+part[3]].knee : h.body; }
@@ -40,89 +40,145 @@ Tasks.clearSpots = function (T) { T.spots.forEach(sp => { sp.s.parent && sp.s.pa
 
 function taskUI(html) { const el = $('taskui'); el.innerHTML = html; el.style.display = html ? 'flex' : 'none'; return el; }
 
-// ---------- PUTZEN ----------
+// ---------- PUTZEN (du entscheidest selbst, wann es sauber genug ist) ----------
 Tasks.groom = function (h, types, title, onDone) {
-  const T = Tasks.cur = { kind: 'groom', horse: h, spots: [], types, tool: null, onDone, total: {}, title };
+  const T = Tasks.cur = { kind: 'groom', horse: h, spots: [], types, tool: null, onDone, total: {}, title, hooves: null };
   const counts = { mud: 9, dust: 4, legmud: 6, hoof: 4, tangle: 6, face: 3, sweat: 8 };
-  types.forEach(t => Tasks.genSpots(h, t, counts[t]).forEach(s => Tasks.addSpot(T, t, s.part, s.p)));
-  T.startCount = T.spots.length + (types.includes('mud') ? counts.mud : 0);
+  types.filter(t => t !== 'hoof').forEach(t => Tasks.genSpots(h, t, counts[t]).forEach(s => Tasks.addSpot(T, t, s.part, s.p)));
+  if (types.includes('hoof')) T.hooves = [0, 1, 2, 3].map(() => ({ dirt: rand(0.8, 1.2), made: false }));
+  T.startCount = T.spots.length + (types.includes('mud') ? counts.mud : 0) + (T.hooves ? 12 : 0);
   Game.startTask(); Game.placeBeside(h, 1.4);
   Game.setTaskCam(h.pos.clone().add(new THREE.Vector3(0, h.bodyY * h.S, 0)), 3.8 * Math.max(0.75, h.S), 0.25);
   const tools = DATA.tools.filter(t => types.includes(t.spot) || (t.spot === 'mud' && types.includes('mud')));
   if (types.includes('mud') && !tools.find(t => t.id === 'kardaetsche')) tools.push(DATA.tools.find(t => t.id === 'kardaetsche'));
   T.tools = tools; Tasks.renderGroomUI();
 };
+// Huf hochheben: Dreck sitzt unten in der Sohle
+Tasks.liftHoof = function (i) {
+  const T = Tasks.cur, h = T.horse; if (!T.hooves) return; Tasks.setHoofDown(true);
+  h.liftLeg = i; T.lifted = i; const lg = h.legs[i], H = T.hooves[i];
+  if (!H.made) { H.made = true; const n = Math.ceil(H.dirt * 3); H.spots = [];
+    const l = -lg.hoof.position.y - 0.05; for (let k = 0; k < n; k++) { const p = new THREE.Vector3(rand(-0.035, 0.035), -l - 0.11, 0.035 + rand(-0.035, 0.035)); Tasks.addSpot(T, 'hoof', 'leg' + i, p); const sp = T.spots[T.spots.length - 1]; sp.leg = i; sp.s.scale.setScalar(0.12); sp.s.material.depthTest = false; sp.s.renderOrder = 12; } }
+  T.spots.filter(sp => sp.type === 'hoof').forEach(sp => sp.s.visible = sp.leg === i);
+  Tasks.hoofCam(); [250, 500, 900, 1500].forEach(ms => setTimeout(Tasks.hoofCam, ms));
+  UI.sfx('click'); Tasks.renderGroomUI();
+};
+Tasks.hoofCam = function () {
+  const T = Tasks.cur; if (!T || T.lifted == null) return; const h = T.horse, lg = h.legs[T.lifted];
+  h.group.updateMatrixWorld(true); const wp = lg.hoof.getWorldPosition(new THREE.Vector3()); const hipW = lg.hip.getWorldPosition(new THREE.Vector3());
+  const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(h.group.quaternion).setY(0).normalize();
+  const out = hipW.clone().sub(h.pos).setY(0); out.sub(fwd.clone().multiplyScalar(out.dot(fwd))).normalize();
+  const dir = fwd.clone().multiplyScalar(-0.75).add(out.multiplyScalar(0.85));
+  Game.camTask.target = wp.clone(); Game.camTask.tgtY = Math.max(0.3, wp.y); Game.camTask.pitch = 0.45; Game.camTask.dist = 1.7; Game.camTask.yaw = Math.atan2(dir.x, dir.z);
+};
+Tasks.setHoofDown = function (quiet) {
+  const T = Tasks.cur; if (!T || T.lifted == null) return; T.horse.liftLeg = -1; T.lifted = null;
+  T.spots.filter(sp => sp.type === 'hoof').forEach(sp => sp.s.visible = false);
+  if (!quiet) { Game.camTask.pitch = 0.05; Game.camTask.dist = 3.2; Tasks.renderGroomUI(); }
+};
+Tasks.tapLeg = function (sx, sy) {
+  const T = Tasks.cur, h = T.horse; let best = -1, bd = 1e9;
+  h.legs.forEach((lg, i) => { const p = lg.hoof.getWorldPosition(new THREE.Vector3()).setY(0.35 * h.S).project(Game.camera); const d = Math.hypot((p.x * 0.5 + 0.5) * innerWidth - sx, (-p.y * 0.5 + 0.5) * innerHeight - sy); if (d < bd) { bd = d; best = i; } });
+  if (best >= 0 && bd < 120 && best !== T.lifted) { Tasks.liftHoof(best); return true; } return false;
+};
 Tasks.renderGroomUI = function () {
-  const T = Tasks.cur; const left = id => { const t = DATA.tools.find(x => x.id === id); return T.spots.filter(s => s.type === t.spot).length + (id === 'kardaetsche' ? 0 : 0); };
-  const done = 1 - (T.spots.length / Math.max(1, T.startCount));
-  const tool = DATA.tools.find(x => x.id === T.tool);
+  const T = Tasks.cur; const tool = DATA.tools.find(x => x.id === T.tool); const hoofTool = T.tool === 'hufkratzer';
+  const legName = i => ['vorne links', 'vorne rechts', 'hinten links', 'hinten rechts'][i] || '';
+  let hint = tool ? tool.hint : '👆 Such dir ein Putzzeug aus. Dann reibst du mit dem Finger über das Fell. Du entscheidest selbst, wann es sauber genug ist.';
+  if (hoofTool) hint = T.lifted == null ? `👆 Tippe auf ein Bein – dann hebt ${T.horse.look.name} den Huf hoch.` : `🪝 Kratz den Dreck aus der Hufsohle (${legName(T.lifted)}). Wenn du zufrieden bist: Huf absetzen.`;
   taskUI(`<div class="tbar"><div class="ttitle">🧰 ${T.title}</div>
-   <div class="tools">${T.tools.map(t => { const n = left(t.id); return `<button class="tool ${T.tool === t.id ? 'on' : ''} ${n === 0 ? 'clean' : ''}" data-t="${t.id}" style="--c:${t.color}"><span class="ti">${t.icon}</span><span>${t.name}</span><b>${n === 0 ? '✔' : n}</b></button>`; }).join('')}</div>
-   <div class="thint">${tool ? tool.hint : '👆 Tippe auf ein Putzzeug. Dann reibst du mit dem Finger oder der Maus über die Flecken.'}</div>
-   <div class="prog"><div style="width:${Math.round(done * 100)}%"></div></div>
-   <div class="trow"><button class="btn small" id="camL">⟲</button><button class="btn small" id="camR">⟳</button><button class="btn small" id="camD">🦶 Hufe</button><button class="btn small" id="camU">🐴 Ganz</button><button class="btn pink" id="gdone">Fertig ✔</button></div></div>`);
-  $('taskui').querySelectorAll('.tool').forEach(b => b.onclick = () => { UI.sfx('click'); T.tool = b.dataset.t; Game.player.person.setHand(toolMesh(T.tool)); $('cursorTool').textContent = DATA.tools.find(x => x.id === T.tool).icon; if (T.tool === 'hufkratzer') Game.camTask.pitch = 0.05, Game.camTask.tgtY = 0.35; Tasks.renderGroomUI(); });
+   <div class="tools">${T.tools.map(t => `<button class="tool ${T.tool === t.id ? 'on' : ''}" data-t="${t.id}" style="--c:${t.color}"><span class="ti">${t.icon}</span><span>${t.name}</span></button>`).join('')}</div>
+   <div class="thint">${hint}</div>
+   <div class="trow"><button class="btn small" id="camL">⟲</button><button class="btn small" id="camR">⟳</button>${T.lifted != null ? '<button class="btn small" id="hoofDown">🦶 Huf absetzen</button>' : '<button class="btn small" id="camD">🦶 Beine</button>'}<button class="btn small" id="camU">🐴 Ganz</button><button class="btn pink" id="gdone">Ich bin fertig</button></div></div>`);
+  $('taskui').querySelectorAll('.tool').forEach(b => b.onclick = () => { UI.sfx('click'); T.tool = b.dataset.t; Game.player.person.setHand(toolMesh(T.tool)); $('cursorTool').textContent = DATA.tools.find(x => x.id === T.tool).icon; if (T.tool === 'hufkratzer') { Game.camTask.pitch = 0.05; Game.camTask.tgtY = 0.35; } else Tasks.setHoofDown(true); Tasks.renderGroomUI(); });
   $('camL').onclick = () => Game.camTask.yaw -= 0.7; $('camR').onclick = () => Game.camTask.yaw += 0.7;
-  $('camD').onclick = () => { Game.camTask.pitch = 0.05; Game.camTask.tgtY = 0.35; }; $('camU').onclick = () => { Game.camTask.pitch = 0.25; Game.camTask.tgtY = null; };
+  if ($('camD')) $('camD').onclick = () => { Game.camTask.pitch = 0.05; Game.camTask.tgtY = 0.35; };
+  if ($('hoofDown')) $('hoofDown').onclick = () => Tasks.setHoofDown();
+  $('camU').onclick = () => { Tasks.setHoofDown(true); Game.camTask.pitch = 0.25; Game.camTask.tgtY = null; Game.camTask.dist = 3.8 * Math.max(0.75, T.horse.S); Game.camTask.target = T.horse.pos.clone().add(new THREE.Vector3(0, T.horse.bodyY * T.horse.S, 0)); };
   $('gdone').onclick = () => Tasks.finishGroom();
 };
 Tasks.finishGroom = function () {
-  const T = Tasks.cur; const frac = 1 - T.spots.length / Math.max(1, T.startCount);
+  const T = Tasks.cur; Tasks.setHoofDown(true);
+  const hoofLeft = T.hooves ? T.hooves.reduce((s, H) => s + (H.made ? T.spots.filter(sp => sp.type === 'hoof' && sp.leg === T.hooves.indexOf(H)).length : 3), 0) : 0;
+  const frac = 1 - (T.spots.filter(sp => sp.type !== 'hoof').length + hoofLeft) / Math.max(1, T.startCount);
   Tasks.clearSpots(T); Game.player.person.setHand(null); $('cursorTool').textContent = ''; taskUI(''); Tasks.cur = null; Game.endTask();
-  const stars = frac > 0.95 ? 3 : frac > 0.6 ? 2 : 1; Game.stars(stars, frac > 0.95 ? `Blitzeblank! ${T.horse.look.name} glänzt ✨` : frac > 0.6 ? 'Schön geputzt!' : 'Ein bisschen geputzt – beim nächsten Mal gründlicher!');
-  setTimeout(() => Game.horseLove(T.horse, 'done', true), 600); if (T.onDone) T.onDone(frac);
+  T.horse.headTarget = 0; UI.sfx('nicker'); if (T.onDone) T.onDone(frac);
 };
 Tasks.rub = function (sx, sy, dx, dy) {
   const T = Tasks.cur; if (!T || T.kind !== 'groom' || !T.tool) return;
   const tool = DATA.tools.find(x => x.id === T.tool); const cam = Game.camera; const d = Math.hypot(dx, dy); if (d < 0.5) return;
   let factor = 1;
-  if (tool.id === 'striegel') { const a = Math.atan2(dy, dx); if (T.lastA != null) { const da = Math.abs(angDiff(T.lastA, a)); T.curv = lerp(T.curv || 0, da, 0.3); } T.lastA = a; factor = clamp((T.curv || 0) * 4, 0.12, 1.2); if (factor < 0.3) { T.straightT = (T.straightT || 0) + 1; if (T.straightT > 40) { T.straightT = 0; UI.toast('🔄 Mit dem Striegel musst du <b>Kreise</b> machen!'); } } }
+  if (tool.id === 'striegel') { const a = Math.atan2(dy, dx); if (T.lastA != null) { const da = Math.abs(angDiff(T.lastA, a)); T.curv = lerp(T.curv || 0, da, 0.3); } T.lastA = a; factor = clamp((T.curv || 0) * 4, 0.12, 1.2); if (factor < 0.3) { T.straightT = (T.straightT || 0) + 1; if (T.straightT > 40) { T.straightT = 0; UI.toast('🔄 Mit dem Striegel macht man <b>kleine Kreise</b>.'); } } }
   let hit = false; const w = innerWidth, h = innerHeight;
   for (const sp of T.spots.slice()) {
-    if (sp.type !== tool.spot) continue;
+    if (sp.type !== tool.spot) continue; if (sp.type === 'hoof' && sp.leg !== T.lifted) continue;
     const wp = sp.s.getWorldPosition(new THREE.Vector3()); const pr = wp.clone().project(cam);
-    const px = (pr.x * 0.5 + 0.5) * w, py = (-pr.y * 0.5 + 0.5) * h; if (Math.hypot(px - sx, py - sy) > 55) continue;
-    Game.raycaster.setFromCamera(new THREE.Vector2(pr.x, pr.y), cam); const hits = Game.raycaster.intersectObject(T.horse.group, true).filter(x => !x.object.isSprite);
-    if (hits.length && hits[0].distance < cam.position.distanceTo(wp) - 0.3 * T.horse.S) continue;
-    hit = true; sp.a -= d / 240 * factor; const k = Math.max(0, sp.a); sp.s.material.opacity = 0.25 + 0.7 * k; sp.s.scale.setScalar(SPOT[sp.type].s * (0.5 + 0.5 * k));
+    const px = (pr.x * 0.5 + 0.5) * w, py = (-pr.y * 0.5 + 0.5) * h; if (Math.hypot(px - sx, py - sy) > (sp.type === 'hoof' ? 45 : 55)) continue;
+    if (sp.type !== 'hoof') { Game.raycaster.setFromCamera(new THREE.Vector2(pr.x, pr.y), cam); const hits = Game.raycaster.intersectObject(T.horse.group, true).filter(x => !x.object.isSprite);
+      if (hits.length && hits[0].distance < cam.position.distanceTo(wp) - 0.3 * T.horse.S) continue; }
+    hit = true; sp.a -= d / (sp.type === 'hoof' ? 160 : 240) * factor; const k = Math.max(0, sp.a); const base = sp.type === 'hoof' ? 0.12 : SPOT[sp.type].s; sp.s.material.opacity = 0.15 + 0.8 * k; sp.s.scale.setScalar(base * (0.4 + 0.6 * k));
     if (sp.a <= 0) {
-      sp.s.parent.remove(sp.s); T.spots.splice(T.spots.indexOf(sp), 1); Game.sparkle(wp);
+      sp.s.parent.remove(sp.s); T.spots.splice(T.spots.indexOf(sp), 1);
       if (sp.type === 'mud') Tasks.addSpot(T, 'dust', sp.part, sp.s.position.clone());
-      UI.sfx('ok'); Tasks.renderGroomUI(); if (!T.spots.length) { UI.toast('✨ Alles sauber! Tippe auf „Fertig“.'); }
     }
   }
-  if (hit) { Game.player.person.anim = 'rub'; T.rubT = 0.3; if (Math.random() < 0.25) UI.sfx('scrub'); T.rubSum = (T.rubSum || 0) + d; if (T.rubSum > 900) { T.rubSum = 0; Game.horseLove(T.horse, 'groom'); } }
+  if (hit) { Game.player.person.anim = 'rub'; T.rubT = 0.3; if (Math.random() < 0.25) UI.sfx('scrub'); }
 };
 
-// ---------- SCHRITT-FÜR-SCHRITT (Halfter, Trense, Sattel, Decke) ----------
+// ---------- SCHRITT-FÜR-SCHRITT: Sachen zum Pferd ziehen, Schnallen & Riemen mit dem Finger wischen ----------
 Tasks.steps = function (h, title, steps, onDone) {
   const T = Tasks.cur = { kind: 'steps', horse: h, steps, i: 0, taps: 0, onDone, title };
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, transparent: true, depthTest: false, depthWrite: false })); s.renderOrder = 10; T.marker = s;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.12, 32), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.55, depthTest: false, depthWrite: false, side: THREE.DoubleSide })); ring.renderOrder = 10; T.marker = ring;
   Game.startTask(); Game.placeBeside(h, 1.3); Tasks.stepShow();
 };
+Tasks.stepTarget = function () { const T = Tasks.cur; return T.marker.getWorldPosition(new THREE.Vector3()); };
 Tasks.stepShow = function () {
-  const T = Tasks.cur, st = T.steps[T.i]; const part = partOf(T.horse, st.part); part.add(T.marker); T.marker.position.set(...st.p); T.marker.scale.set(0.5, 0.5, 1);
+  const T = Tasks.cur, st = T.steps[T.i]; const part = partOf(T.horse, st.part); part.add(T.marker); T.marker.position.set(...st.p); T.marker.scale.setScalar(st.part === 'head' ? 0.8 : 1.4);
+  T.marker.visible = !st.item; T.marker.material.opacity = 0.4;
   const wp = T.marker.getWorldPosition(new THREE.Vector3());
   Game.setTaskCam(wp, st.part === 'head' ? 2.4 : 3.4 * Math.max(0.8, T.horse.S), st.pitch != null ? st.pitch : 0.2);
+  const how = st.item ? `✋ Zieh <b>${st.item}</b> mit dem Finger zum Pferd.` : `👉 Wisch mit dem Finger über die Stelle${(st.taps || 1) > 1 ? ` – ${st.taps}x (${T.taps}/${st.taps})` : ''}.`;
   taskUI(`<div class="tbar"><div class="ttitle">${T.title}</div><div class="steps">${T.steps.map((x, i) => `<span class="${i < T.i ? 'ok' : i === T.i ? 'now' : ''}">${i < T.i ? '✔' : i + 1}</span>`).join('')}</div>
-   <div class="thint big">${st.t}${(st.taps || 1) > 1 ? ` <b>(${T.taps}/${st.taps})</b>` : ''}</div><div class="thint">👆 Tippe auf den leuchtenden Stern ⭐</div>
+   <div class="thint big">${st.t}</div><div class="thint">${how}</div>
+   ${st.item ? `<div class="dragtray"><div class="dragitem" id="dragItem">${st.icon || '🧺'}<small>${st.item}</small></div></div>` : ''}
    <div class="trow"><button class="btn small" id="camL">⟲</button><button class="btn small" id="camR">⟳</button><button class="btn small gray" id="scancel">Abbrechen</button></div></div>`);
   $('camL').onclick = () => Game.camTask.yaw -= 0.7; $('camR').onclick = () => Game.camTask.yaw += 0.7;
   $('scancel').onclick = () => { T.marker.parent && T.marker.parent.remove(T.marker); taskUI(''); Tasks.cur = null; Game.endTask(); };
+  const di = $('dragItem'); if (di) di.onpointerdown = e => Tasks.itemDrag(e, di);
 };
-Tasks.stepTap = function (sx, sy) {
-  const T = Tasks.cur; const wp = T.marker.getWorldPosition(new THREE.Vector3()).project(Game.camera);
-  const px = (wp.x * 0.5 + 0.5) * innerWidth, py = (-wp.y * 0.5 + 0.5) * innerHeight; if (Math.hypot(px - sx, py - sy) > 85) return;
-  const st = T.steps[T.i]; T.taps++; UI.sfx('click'); Game.player.person.anim = 'rub'; T.rubT = 0.4;
-  if (T.taps < (st.taps || 1)) { Tasks.stepShow(); return; }
-  if (st.apply) st.apply(); Game.sparkle(T.marker.getWorldPosition(new THREE.Vector3())); UI.sfx('ok');
+// Gegenstand (Sattel, Decke, Halfter …) aus der Ablage aufs Pferd ziehen
+Tasks.itemDrag = function (e, el) {
+  e.preventDefault(); const T = Tasks.cur; const ghost = el.cloneNode(true); ghost.classList.add('ghost'); document.body.appendChild(ghost);
+  const place = (x, y) => { ghost.style.left = x + 'px'; ghost.style.top = y + 'px'; }; place(e.clientX, e.clientY); el.style.opacity = 0.3;
+  T.marker.visible = true; T.marker.material.opacity = 0.25;
+  const near = (x, y) => { const p = Tasks.stepTarget().project(Game.camera); return Math.hypot((p.x * 0.5 + 0.5) * innerWidth - x, (-p.y * 0.5 + 0.5) * innerHeight - y) < 110; };
+  const mv = ev => { place(ev.clientX, ev.clientY); T.marker.material.opacity = near(ev.clientX, ev.clientY) ? 0.8 : 0.25; };
+  const up = ev => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); ghost.remove(); el.style.opacity = 1;
+    if (Tasks.cur !== T) return; if (near(ev.clientX, ev.clientY)) Tasks.stepDone(); else { T.marker.visible = false; UI.toast(`Das muss ${T.steps[T.i].where || 'ans Pferd'} 🙂`); } };
+  addEventListener('pointermove', mv); addEventListener('pointerup', up);
+};
+// Wischen über Schnallen & Riemen
+Tasks.stepDown = function (sx, sy) {
+  const T = Tasks.cur, st = T.steps[T.i]; if (st.item) return false;
+  const p = Tasks.stepTarget().project(Game.camera); if (Math.hypot((p.x * 0.5 + 0.5) * innerWidth - sx, (-p.y * 0.5 + 0.5) * innerHeight - sy) > 110) return false;
+  T.swipe = 0; T.marker.material.opacity = 0.75; return true;
+};
+Tasks.stepMove = function (dx, dy) {
+  const T = Tasks.cur; if (!T || T.kind !== 'steps' || T.swipe == null) return; T.swipe += Math.hypot(dx, dy); Game.player.person.anim = 'rub'; T.rubT = 0.3;
+  if (T.swipe > 70) { T.swipe = null; const st = T.steps[T.i]; T.taps++; UI.sfx('click'); if (T.taps < (st.taps || 1)) { Tasks.stepShow(); return; } Tasks.stepDone(); }
+};
+Tasks.stepUp = function () { const T = Tasks.cur; if (T && T.kind === 'steps') { T.swipe = null; T.marker.material.opacity = 0.4; } };
+Tasks.stepTap = function () { };
+Tasks.stepDone = function () {
+  const T = Tasks.cur, st = T.steps[T.i]; Game.player.person.anim = 'rub'; T.rubT = 0.4;
+  if (st.apply) st.apply(); UI.sfx('ok');
   T.i++; T.taps = 0;
-  if (T.i >= T.steps.length) { T.marker.parent && T.marker.parent.remove(T.marker); taskUI(''); Tasks.cur = null; Game.endTask(); Game.stars(1, T.title + ' – geschafft! 👍'); if (T.onDone) T.onDone(); }
+  if (T.i >= T.steps.length) { T.marker.parent && T.marker.parent.remove(T.marker); taskUI(''); Tasks.cur = null; Game.endTask(); if (T.onDone) T.onDone(); }
   else Tasks.stepShow();
 };
 const STEP = {
   halterOn: h => [
-    { t: 'Halfter über die Nase schieben', part: 'head', p: [0, 0.05, 0.42], apply: () => h.setGear({ halter: true }) },
+    { t: 'Halfter über die Nase schieben', item: 'das Halfter', icon: '🟣', where: 'an den Kopf', part: 'head', p: [0, 0.05, 0.42], apply: () => h.setGear({ halter: true }) },
     { t: 'Genickstück hinter die Ohren legen', part: 'head', p: [0, 0.2, -0.12] },
     { t: 'Schnalle am Genick zumachen', part: 'head', p: [0.17, 0.08, -0.08] },
     { t: 'Strick unten am Halfter einhaken', part: 'head', p: [0, -0.18, 0.3] },
@@ -130,16 +186,16 @@ const STEP = {
   bridleOn: h => [
     { t: 'Zügel über den Hals legen', part: 'neck', p: [0, 0.55, -0.15] },
     { t: 'Halfter abnehmen', part: 'head', p: [0.15, 0.05, 0.2], apply: () => h.setGear({ halter: false }) },
-    { t: 'Gebiss vorsichtig ins Maul geben', part: 'head', p: [0, -0.08, 0.5], apply: () => h.setGear({ bridle: true }) },
+    { t: 'Gebiss vorsichtig ins Maul geben', item: 'die Trense', icon: '🔗', where: 'ans Maul', part: 'head', p: [0, -0.08, 0.5], apply: () => h.setGear({ bridle: true }) },
     { t: 'Genickstück über die Ohren ziehen', part: 'head', p: [0, 0.22, -0.06] },
     { t: 'Kehlriemen schließen', part: 'head', p: [0.12, -0.12, -0.05] },
     { t: 'Nasenriemen schließen', part: 'head', p: [0.13, 0, 0.3] },
   ],
   saddleOn: h => [
-    { t: 'Satteldecke auf den Rücken legen', part: 'body', p: [0, h.backY + 0.05, 0.15], apply: () => h.setGear({ pad: true }) },
-    { t: 'Sattel vorsichtig draufsetzen', part: 'body', p: [0, h.backY + 0.15, 0.1], apply: () => h.setGear({ saddle: true }) },
+    { t: 'Satteldecke auf den Rücken legen', item: 'die Satteldecke', icon: '🟦', where: 'auf den Rücken', part: 'body', p: [0, h.backY + 0.05, 0.15], apply: () => h.setGear({ pad: true }) },
+    { t: 'Sattel vorsichtig draufsetzen', item: 'den Sattel', icon: '🏇', where: 'auf die Satteldecke', part: 'body', p: [0, h.backY + 0.15, 0.1], apply: () => h.setGear({ saddle: true }) },
     { t: 'Sattelgurt unter dem Bauch durchholen', part: 'body', p: [0, h.bodyY - 0.45, 0.42], pitch: 0.05 },
-    { t: 'Gurt festziehen – 3x tippen!', part: 'body', p: [0.45 * h.bF, h.bodyY - 0.1, 0.42], taps: 3 },
+    { t: 'Gurt Loch für Loch festziehen', part: 'body', p: [0.45 * h.bF, h.bodyY - 0.1, 0.42], taps: 3 },
     { t: 'Steigbügel runterlassen', part: 'body', p: [0.48 * h.bF, h.bodyY - 0.15, 0.25] },
   ],
   saddleOff: h => [
@@ -152,13 +208,21 @@ const STEP = {
     { t: 'Nasenriemen öffnen', part: 'head', p: [0.13, 0, 0.3] },
     { t: 'Kehlriemen öffnen', part: 'head', p: [0.12, -0.12, -0.05] },
     { t: 'Trense über die Ohren abnehmen', part: 'head', p: [0, 0.22, -0.06], apply: () => h.setGear({ bridle: false }) },
-    { t: 'Halfter wieder anlegen', part: 'head', p: [0, 0.05, 0.42], apply: () => h.setGear({ halter: true }) },
+    { t: 'Halfter wieder anlegen', item: 'das Halfter', icon: '🟣', where: 'an den Kopf', part: 'head', p: [0, 0.05, 0.42], apply: () => h.setGear({ halter: true }) },
   ],
   blanketOn: h => [
-    { t: 'Decke über den Rücken legen', part: 'body', p: [0, h.backY + 0.1, 0], apply: () => h.setGear({ blanket: true }) },
+    { t: 'Decke über den Rücken legen', item: 'die Decke', icon: '🧣', where: 'über den Rücken', part: 'body', p: [0, h.backY + 0.1, 0], apply: () => h.setGear({ blanket: true, cooler: false }) },
     { t: 'Brustverschluss zumachen', part: 'body', p: [0.25, h.bodyY + 0.05, 1.05] },
     { t: 'Bauchgurte schließen', part: 'body', p: [0.4 * h.bF, h.bodyY - 0.3, 0.3], pitch: 0.08 },
     { t: 'Beinriemen festmachen', part: 'body', p: [0.35 * h.bF, h.bodyY - 0.2, -0.85] },
+  ],
+  coolerOn: h => [
+    { t: 'Abschwitzdecke über den Rücken legen', item: 'die Abschwitzdecke', icon: '🟫', where: 'über den Rücken', part: 'body', p: [0, h.backY + 0.1, 0], apply: () => h.setGear({ blanket: true, cooler: true }) },
+    { t: 'Brustverschluss zumachen', part: 'body', p: [0.25, h.bodyY + 0.05, 1.05] },
+  ],
+  coolerOff: h => [
+    { t: 'Brustverschluss öffnen', part: 'body', p: [0.25, h.bodyY + 0.05, 1.05] },
+    { t: 'Abschwitzdecke abnehmen und über die Boxentür hängen', part: 'body', p: [0, h.backY + 0.1, 0], apply: () => h.setGear({ blanket: false, cooler: false }) },
   ],
   blanketOff: h => [
     { t: 'Beinriemen öffnen', part: 'body', p: [0.35 * h.bF, h.bodyY - 0.2, -0.85] },
@@ -184,9 +248,9 @@ Tasks.tapAt = function (sx, sy) {
   let best = null, bd = 1e9; const w = innerWidth, h = innerHeight;
   for (const o of T.objs) { const p = o.obj.getWorldPosition(new THREE.Vector3()).project(Game.camera); const d = Math.hypot((p.x * 0.5 + 0.5) * w - sx, (-p.y * 0.5 + 0.5) * h - sy); if (d < bd) { bd = d; best = o; } }
   if (!best || bd > 70) return;
-  UI.sfx('scrub'); Game.player.person.anim = 'rub'; T.rubT = 0.4; best.onTap(); Game.sparkle(best.obj.getWorldPosition(new THREE.Vector3()));
+  UI.sfx('scrub'); Game.player.person.anim = 'rub'; T.rubT = 0.4; best.onTap();
   T.objs.splice(T.objs.indexOf(best), 1); Tasks.renderTapUI();
-  if (!T.objs.length) { taskUI(''); Tasks.cur = null; Game.endTask(); UI.sfx('star'); if (T.onDone) T.onDone(); }
+  if (!T.objs.length) { taskUI(''); Tasks.cur = null; Game.endTask(); UI.sfx('ok'); if (T.onDone) T.onDone(); }
 };
 
 // ---------- BÜRO: Liste ----------
