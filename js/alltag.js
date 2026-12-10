@@ -669,7 +669,9 @@ Game.actions = function () {
   const pl = Game.player, pp = pl.pos, nearRack = dist2(pp.x, pp.z, World.P.bikeRack.x, World.P.bikeRack.z) < 4.5;
   A.forEach(a => { if (a.label === 'Tag beenden & schlafen gehen') { a.icon = '🚲'; a.label = 'Feierabend – mit dem Rad nach Hause'; } });
   if (pl.bike) { const B = []; if (nearRack) B.push({ icon: '🅿️', label: 'Fahrrad abstellen', fn: () => Heim.dismountBike(true), cls: 'pink' }); else B.push({ icon: '🛑', label: 'Absteigen', fn: () => { Heim.dismountBike(); Heim.leftBike = pl.pos.clone(); Heim.showLeftBike(); } }); return B.concat(A.filter(a => a.icon === '📸' || a.icon === '🎈')); }
-  if (pl.mode === 'walk' && nearRack && World.parkedBike && World.parkedBike.visible) A.unshift({ icon: '🚲', label: 'Aufs Fahrrad steigen', fn: () => Heim.mountBike(), cls: Game.p.phase === 'abend' ? 'pink' : '' });
+  // Am Fahrradständer gibt es den Feierabend-Knopf immer – auch wenn noch nicht alles erledigt ist
+  if (pl.mode === 'walk' && nearRack && !A.some(a => /Feierabend/.test(a.label))) A.unshift({ icon: '🚲', label: 'Feierabend – mit dem Rad nach Hause', fn: () => Game.endDay(), cls: 'pink' });
+  if (pl.mode === 'walk' && nearRack && World.parkedBike && World.parkedBike.visible) A.push({ icon: '🚲', label: 'Aufs Fahrrad steigen', fn: () => Heim.mountBike(), cls: Game.p.phase === 'abend' ? 'pink' : '' });
   if (pl.mode === 'walk' && Heim.leftBike && dist2(pp.x, pp.z, Heim.leftBike.x, Heim.leftBike.z) < 2.5) A.unshift({ icon: '🚲', label: 'Wieder aufs Fahrrad', fn: () => { Heim.hideLeftBike(); Heim.mountBike(); } });
   return A;
 };
@@ -678,8 +680,11 @@ const _endDayA = Game.endDay;
 Game.endDay = function () {
   if (!(Game.p && Game.p.alltag)) return _endDayA();
   if (Game.hs.where === 'led' || Game.hs.where === 'ridden') { UI.toast(`Bring ${Game.horse.look.name} erst in die Box!`); return; }
-  UI.closeModal(true); Game.p.alltag.feierabend = true; Game.freeGoal = { p: World.P.bikeRack, t: '🚲 Zum Fahrradständer am Tor – dann radelst du nach Hause!' };
-  UI.toast(`🌙 Feierabend! Sag ${Game.horse.look.name} Gute Nacht und radel nach Hause – am Tor steht dein Fahrrad.`, 5000); UI._actSig = '';
+  // Knopf drücken = aufs Rad steigen und direkt auf den Radweg nach Hause (dort fährst du selbst)
+  UI.closeModal(true); Game.p.alltag.feierabend = true; Game.freeGoal = null;
+  if (Game.player.mode !== 'walk' && Game.standUp) Game.standUp();
+  Heim.hideLeftBike && Heim.hideLeftBike(); Heim.leftBike = null; Heim.mountBike(); UI._actSig = '';
+  if (Game.player.bike) Heim.enterRadweg(false);
 };
 // Spielstart: neue Spielstände beginnen zu Hause im Bett, alte bekommen die Neuigkeit
 const _startA = Game.start;
