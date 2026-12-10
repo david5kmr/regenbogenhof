@@ -185,3 +185,19 @@ table.rank tr.me td { background:#fff3c2; font-weight:700; }
 .wsw { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 6px; }
 .wsw button { width: 42px; height: 42px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 1px 5px rgba(0,0,0,.3); padding: 0; cursor: pointer; }
 .wsw button.on { border-color: #ff5fa2; transform: scale(1.12); box-shadow: 0 0 0 3px rgba(255,95,162,.35); }
+
+/* Schminken mit Spiegel-Vorschau */
+.mkwrap { display: flex; gap: 14px; align-items: flex-start; }
+.mkwrap #mkPrev { flex: none; width: 200px; height: 210px; border-radius: 50% / 46%; border: 6px solid #e8c98a; box-shadow: 0 0 0 4px #fff6dc, 0 4px 14px rgba(0,0,0,.25); background: #f4e8e0; position: sticky; top: 0; }
+.mkwrap > div { flex: 1; min-width: 0; }
+@media (max-width: 640px) { .mkwrap { flex-direction: column; align-items: center; } .mkwrap #mkPrev { width: 150px; height: 158px; } }
+
+/* Hausaufgabenheft */
+.hwann { background: #f4f0ff; border-radius: 14px; padding: 10px 12px; margin-bottom: 10px; line-height: 1.5; }
+.hwheft { background: repeating-linear-gradient(#fffdf4, #fffdf4 30px, #c8dcf0 31px); border: 3px solid #2f6fd8; border-radius: 12px; padding: 10px 14px; box-shadow: 3px 4px 0 #c8d8f0; }
+.hwtitle { font-weight: 800; color: #2f6fd8; margin-bottom: 4px; }
+.hwline { min-height: 31px; line-height: 31px; font-family: 'Comic Sans MS', 'Chalkboard SE', cursive; color: #1a2a6a; }
+.hwdel { border: 0; background: none; color: #c43a3a; cursor: pointer; font-size: 14px; }
+.hwin { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.hwf { display: flex; flex-wrap: wrap; gap: 5px; width: 100%; }
+.hwin input { flex: 1; min-width: 180px; font-size: 17px; padding: 8px 10px; border-radius: 10px; border: 2px solid #c8b8e8; font-family: 'Comic Sans MS', 'Chalkboard SE', cursive; }

@@ -20,37 +20,50 @@ World.build = function (scene) {
   const g = new THREE.Group(); scene.add(g);
   const wood = stdMat('#8a5a32', { map: TEX.planks, roughness: 0.85 }), dark = stdMat('#5a3a20', { map: TEX.planks, roughness: 0.9 }), white = stdMat('#efe9df', { roughness: 0.9 });
   const roofM = stdMat('#5b4a42', { roughness: 0.8 }), metal = stdMat('#3a3a3e', { metalness: 0.6, roughness: 0.4 });
-  const x0 = 63.4, x1 = 67.4, n = 4, w = 3.6, zs = -33;
-  bx(0.25, 3.0, n * w, white, x0, 1.5, zs + n * w / 2, g); addCol(x0 - 0.2, zs, x0 + 0.2, zs + n * w);
-  for (let i = 0; i <= n; i++) { const z = zs + i * w; bx(x1 - x0, 2.6, 0.18, white, (x0 + x1) / 2, 1.3, z, g); addCol(x0, z - 0.1, x1, z + 0.1); }
-  // Pultdach mit Überstand
-  const roof = bx(x1 - x0 + 2.2, 0.16, n * w + 0.6, roofM, (x0 + x1) / 2 + 0.7, 3.25, zs + n * w / 2, g); roof.rotation.z = -0.16;
-  for (let i = 0; i <= n; i++) bx(0.16, 3.0, 0.16, wood, x1 + 1.3, 1.5, zs + i * w, g);
-  flat(x0, zs, x1 + 1.8, zs + n * w, stdMat('#ffffff', { map: TEX.concrete }), 0.03);
-  const coolers = ['#24365e', '#6b1f2a', '#1f4a3a', '#3a3a44'];
-  for (let i = 0; i < n; i++) {
-    const zc = zs + i * w + w / 2;
-    // Stroh drinnen, Rückwand mit Futtertrog
-    flat(x0 + 0.1, zc - w / 2 + 0.1, x1, zc + w / 2 - 0.1, stdMat('#ffffff', { map: TEX.straw }), 0.05);
-    bx(0.5, 0.35, 0.9, metal, x0 + 0.4, 0.9, zc + 1.0, g);
-    // Tür: unten geschlossen, oben offen (Pferd schaut raus), mit Gitter an den Seiten
-    bx(0.12, 1.35, w - 0.2, dark, x1, 0.68, zc, g); addCol(x1 - 0.1, zc - w / 2, x1 + 0.1, zc + w / 2);
-    for (const s of [-1, 1]) bx(0.12, 1.25, 0.6, wood, x1, 2.0, zc + s * (w / 2 - 0.4), g);
-    bx(0.14, 0.12, w - 0.1, wood, x1, 2.62, zc, g);
-    // Abschwitzdecke über der unteren Tür (Fleece mit Kordel)
-    const cm = stdMat(coolers[i], { roughness: 1 });
-    const cl = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.9, 1.7, 1, 8, 8), cm); cl.position.set(x1 + 0.12, 1.02, zc - 0.3); cl.castShadow = true; g.add(cl);
-    { const p = cl.geometry.attributes.position; for (let k = 0; k < p.count; k++) { const y = p.getY(k), z = p.getZ(k); p.setX(k, p.getX(k) + Math.sin(z * 6) * 0.03 + (0.45 - y) * 0.06); } cl.geometry.computeVertexNormals(); }
-    bx(0.07, 0.04, 1.7, stdMat('#d8c08a'), x1 + 0.16, 0.6, zc - 0.3, g);
-    const back = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.55, 1.7, 1, 4, 6), cm); back.position.set(x1 - 0.12, 1.15, zc - 0.3); g.add(back);
-    // Namensschild & Halfterhaken
-    const look = randomLook(false); const sign = makeSign(look.name, { posts: false, y: 0, w: 1.0, h: 0.28, border: '#8a5a32', bg: '#f6e2bb', fg: '#5a3418' }); sign.position.set(x1 + 0.08, 2.85, zc); sign.rotation.y = Math.PI / 2; g.add(sign);
-    mesh(new THREE.TorusGeometry(0.05, 0.012, 6, 12), metal, g, x1 + 0.1, 1.55, zc + 1.2, false).rotation.y = Math.PI / 2;
-    // Pferd in der Box, Kopf über der Tür
-    const h = new Horse(look, randomTack()); h.group.position.set(x1 - 1.55 * (h.S || 1), 0, zc); h.heading = Math.PI / 2; scene.add(h.group);
-    World.outHorses.push({ h, t: rand(10), look: rand(-0.4, 0.4) });
-  }
-  const s = makeSign('🐴 Außenboxen', { w: 2.4, h: 0.55, y: 1.9, border: '#8a5a32' }); s.position.set(x1 + 2.4, 0, zs - 1.2); s.rotation.y = Math.PI / 2; scene.add(s);
+  // Außenboxen direkt an der Rückseite (Norden) von Pferdestall und Reitstall: Tür nach draußen, Kopf schaut raus
+  const D = 3.6, w = 3.6, coolers = ['#24365e', '#6b1f2a', '#1f4a3a', '#3a3a44', '#5a2a5a', '#2a4a6a'];
+  const outRow = (xa, n, zWall, nHorses, label) => {
+    const zd = zWall - D, xb = xa + n * w;
+    for (const x of [xa, xb]) { bx(0.2, 2.8, D, white, x, 1.4, zWall - D / 2, g); addCol(x - 0.12, zd, x + 0.12, zWall); }
+    // Pultdach mit Überstand und Pfosten
+    const roof = bx(xb - xa + 0.6, 0.16, D + 2.0, roofM, (xa + xb) / 2, 3.1, zWall - (D + 2.0) / 2 + 0.2, g); roof.rotation.x = 0.13;
+    for (let i = 0; i <= n; i++) bx(0.16, 2.75, 0.16, wood, xa + i * w, 1.37, zd - 1.6, g);
+    flat(xa, zd - 1.8, xb, zWall, stdMat('#ffffff', { map: TEX.concrete }), 0.03);
+    for (let i = 0; i < n; i++) {
+      const xc = xa + i * w + w / 2;
+      if (i > 0) { bx(0.16, 2.6, D, white, xa + i * w, 1.3, zWall - D / 2, g); addCol(xa + i * w - 0.09, zd, xa + i * w + 0.09, zWall); }
+      flat(xa + i * w + 0.1, zd + 0.1, xa + (i + 1) * w - 0.1, zWall - 0.1, stdMat('#ffffff', { map: TEX.straw }), 0.05);
+      bx(0.9, 0.35, 0.5, metal, xc + 1.0, 0.9, zWall - 0.4, g); // Futtertrog
+      // Tür: unten Holz, oben offen, Gitter an den Seiten
+      bx(w - 0.2, 1.35, 0.12, dark, xc, 0.68, zd, g); addCol(xc - w / 2, zd - 0.1, xc + w / 2, zd + 0.1);
+      for (const sd of [-1, 1]) bx(0.6, 1.25, 0.12, wood, xc + sd * (w / 2 - 0.4), 2.0, zd, g);
+      bx(w - 0.1, 0.12, 0.14, wood, xc, 2.62, zd, g);
+      // Abschwitzdecke über der Tür
+      const cm = stdMat(coolers[(i + n) % coolers.length], { roughness: 1 });
+      const cl = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.9, 0.06, 8, 8, 1), cm); cl.position.set(xc + 0.3, 1.02, zd - 0.12); cl.castShadow = true; g.add(cl);
+      { const pp = cl.geometry.attributes.position; for (let k = 0; k < pp.count; k++) { const y = pp.getY(k), x = pp.getX(k); pp.setZ(k, pp.getZ(k) - Math.sin(x * 6) * 0.03 - (0.45 - y) * 0.06); } cl.geometry.computeVertexNormals(); }
+      bx(1.7, 0.04, 0.07, stdMat('#d8c08a'), xc + 0.3, 0.6, zd - 0.16, g);
+      // Halfter am Haken neben der Tür
+      mesh(new THREE.TorusGeometry(0.11, 0.025, 6, 14), stdMat(pick(['#9b5cff', '#ff5fa2', '#2f6fd8', '#3cb84a'])), g, xc - 1.25, 1.45, zd - 0.12, false);
+      const look = randomLook(false); const sign = makeSign(i < nHorses ? look.name : 'frei', { posts: false, y: 0, w: 1.0, h: 0.28, border: '#8a5a32', bg: '#f6e2bb', fg: '#5a3418' }); sign.position.set(xc, 2.85, zd - 0.08); sign.rotation.y = Math.PI; g.add(sign);
+      if (i < nHorses) { const h = new Horse(look, randomTack()); h.group.position.set(xc, 0, zd + 1.55 * (h.S || 1)); h.heading = Math.PI; scene.add(h.group); World.outHorses.push({ h, t: rand(10) }); }
+    }
+    const s = makeSign(label, { w: 2.6, h: 0.55, y: 1.9, border: '#8a5a32' }); s.position.set(xa - 1.4, 0, zd - 1.2); s.rotation.y = Math.PI; scene.add(s);
+  };
+  outRow(-10.8, 6, -26.1, 4, '🐴 Außenboxen');
+  outRow(-45, 5, -26.1, 3, '🏇 Außenboxen Schulpferde');
+  // Sattelkammer im blauen Reitstall (für die Schulpferde)
+  { const skM = stdMat('#f3d9a8', { map: TEX.planks });
+    wallLine(g, skM, 'z', -40.5, -20, -12, [[-17.6, -15.6]], 2.5, 0.2); wallLine(g, skM, 'x', -20, -46, -40.5, [], 2.5, 0.2);
+    const sk = makeSign('🧰 Sattelkammer', { posts: false, y: 0, w: 2.2, h: 0.55, border: '#9b5cff' }); sk.position.set(-40.35, 2.75, -16.6); sk.rotation.y = Math.PI / 2; g.add(sk);
+    for (let k = 0; k < 5; k++) World.makeRack([-45.6, -19.2 + k * 1.5, Math.PI / 2], { saddle: pick(['#7a4a24', '#26252b', '#3a2414']), pad: pick(DATA.tackColors).hex, bridle: '#3a2414' }, null);
+    for (let k = 0; k < 4; k++) mesh(new THREE.TorusGeometry(0.12, 0.025, 6, 14), stdMat(pick(['#9b5cff', '#ff5fa2', '#2f6fd8', '#3cb84a', '#ffd23f'])), g, -41.2 - k * 1.1, 1.5, -12.35, false);
+    // Putzkisten & Spind
+    for (let k = 0; k < 3; k++) bx(0.6, 0.35, 0.4, stdMat(pick(['#ff5fa2', '#2f6fd8', '#3cb84a', '#9b5cff'])), -42 - k * 1.2, 0.18, -12.6, g);
+    bx(1.2, 2.0, 0.6, stdMat('#8a9aa8', { metalness: 0.4, roughness: 0.5 }), -44.6, 1.0, -12.5, g); }
+  // Radweg nach Lindenau: geht hinter dem Hoftor los
+  World.P.radwegOut = V(0, 72); World.P.radwegIn = V(0, 66);
+  { const rs = makeSign('🚲 Radweg nach Lindenau 🏡', { w: 3.4, h: 0.6, y: 1.9, border: '#2f6fd8', bg: '#f6e2bb', fg: '#5a3418' }); rs.position.set(3.6, 0, 70); rs.rotation.y = Math.PI; scene.add(rs); }
   // Fahrradständer am Hoftor
   World.P.bikeRack = V(8.5, 47);
   const rack = new THREE.Group(); rack.position.set(8.5, 0, 47.5); scene.add(rack);
@@ -60,7 +73,7 @@ World.build = function (scene) {
 const _worldUpdateA = World.update;
 World.update = function (dt, t, px, pz) {
   _worldUpdateA(dt, t, px, pz);
-  (World.outHorses || []).forEach(o => { if (dist2(px, pz, o.h.pos.x, o.h.pos.z) > 70) return; o.t -= dt; if (o.t < 0) { o.t = rand(3, 9); o.h.headTarget = Math.random() < 0.25 ? 0.6 : 0; } o.h.update(dt); });
+  (World.outHorses || []).forEach(o => { if (dist2(px, pz, o.h.pos.x, o.h.pos.z) > 70) return; o.t -= dt; if (o.t < 0) { o.t = rand(3, 9); o.h.headTarget = Math.random() < 0.25 ? 0.6 : 0; o.h.heading = Math.PI + rand(-0.25, 0.25); } o.h.update(dt); });
 };
 
 // ---------------------------------------------------------------
@@ -151,7 +164,7 @@ Adv.WORLD.heim = {
       bx(44, 9, 16, brick, 0, 4.5, 0, g); bx(45, 0.6, 17, stdMat('#5b5550'), 0, 9.2, 0, g);
       for (const fy of [2, 5.6]) for (let k = -20; k <= 20; k += 3.2) { if (fy < 3 && Math.abs(k) < 3) continue; bx(2.2, 1.9, 0.14, trim, k, fy + 0.6, 8.02, g); bx(1.9, 1.6, 0.16, glass, k, fy + 0.6, 8.04, g); }
       bx(4.2, 3.2, 0.3, stdMat('#2f5d8a'), 0, 1.6, 8.05, g); bx(5, 0.3, 1.6, trim, 0, 3.4, 8.8, g);
-      const sg = makeSign('🏫 Grundschule Lindenau', { posts: false, y: 0, w: 5.5, h: 0.9, border: '#2f5d8a' }); sg.position.set(0, 4.6, 8.2); g.add(sg);
+      const sg = makeSign('🏫 Gymnasium Lindenau', { posts: false, y: 0, w: 5.5, h: 0.9, border: '#2f5d8a' }); sg.position.set(0, 4.6, 8.2); g.add(sg);
       addCol(X(78), -78.3, X(122), -61.7); advMapRect(R, X(78), -78, X(122), -62, '#b5654a'); advMapIcon(R, '🏫', X(100), -70);
       flat(X(70), -61.7, X(130), -40, walk, 0.034, 4, false); advMapRect(R, X(70), -61.7, X(130), -40, '#d8d2c8');
       for (let k = 0; k < 2; k++) { const b = makeBench('#2f7dff'); b.position.set(X(85 + k * 30), 0, -45); b.rotation.y = Math.PI; World.scene.add(b); }
@@ -186,9 +199,9 @@ Heim.buildHouse = function (R) {
   const inner = stdMat('#f6efe4', { roughness: 0.95 }), innerB = stdMat('#e2eef2', { roughness: 0.9 }), innerP = stdMat('#f4dfe6', { roughness: 0.95 });
   // Innenwände: Linnis Zimmer (West, hinten), Bad (West, vorne), Küche/Essen (Ost, hinten), Flur & Wohnzimmer (vorne)
   wallLine(g, innerP, 'z', x1 + 13, z1, z1 + 11, [[z1 + 8.4, z1 + 10.2]], 3.0, 0.16);   // Zimmer | Küche (Tür)
-  wallLine(g, innerP, 'x', z1 + 11, x1, x1 + 13, [[x1 + 10.6, x1 + 12.4]], 3.0, 0.16);   // Zimmer | Flur (Tür)
+  wallLine(g, innerP, 'x', z1 + 11, x1 + 7, x1 + 13, [[x1 + 10.6, x1 + 12.4]], 3.0, 0.16);   // Zimmer | Flur (Tür)
   wallLine(g, innerB, 'z', x1 + 7, z1 + 11, z2, [], 3.0, 0.16);                          // Bad | Flur
-  wallLine(g, innerB, 'x', z1 + 11, x1, x1 + 7, [[x1 + 2, x1 + 3.6]], 3.0, 0.17, false); // Bad-Tür zum Zimmer
+  wallLine(g, innerB, 'x', z1 + 11, x1, x1 + 7, [[x1 + 1.9, x1 + 3.7]], 3.0, 0.17); // Bad-Tür zum Zimmer
   flat(x1, z1 + 11, x1 + 7, z2, tile, 0.045, 1, false);
   flat(x1 + 1, z1 + 1.5, x1 + 7, z1 + 6, carpet, 0.05, 2, false);
   const P = Heim.P = {};
@@ -219,11 +232,10 @@ Heim.buildHouse = function (R) {
   addCol(x1 + 11.9, z1 + 4.2, x1 + 12.9, z1 + 5.0); P.vanity = V(x1 + 11.3, z1 + 4.6); P.vanitySit = V(x1 + 11.5, z1 + 4.6);
   // Kleiderschrank mit vier Fächern (Feierlich · Schule · Reiten · Schuhe)
   { const wx = x1 + 6.2, wz = z1 + 0.45; bx(4.0, 2.4, 0.8, white, wx, 1.2, wz, g); addCol(wx - 2.05, z1, wx + 2.05, wz + 0.45);
-    const labels = ['✨ Feierlich', '🎒 Schule', '🏇 Reiten', '👟 Schuhe']; labels.forEach((t, k) => { const dx = wx - 1.5 + k * 1.0; bx(0.96, 2.3, 0.04, stdMat(['#f8e8ee', '#eef3f8', '#f6eee2', '#eef6ee'][k]), dx, 1.2, wz + 0.42, g); bx(0.03, 0.3, 0.03, stdMat('#c8a868', { metalness: 0.7 }), dx + 0.38, 1.2, wz + 0.46, g);
+    const labels = ['✨ Feierlich', '🎒 Schule', '🏇 Reiten', '👟 Schuhe']; labels.forEach((t, k) => { const dx = wx - 1.5 + k * 1.0; bx(0.96, 2.3, 0.04, stdMat(['#ff9cc4', '#8fcaff', '#c6a2ff', '#9ee6b4'][k], { roughness: 0.5 }), dx, 1.2, wz + 0.42, g); bx(0.03, 0.3, 0.03, stdMat('#c8a868', { metalness: 0.7 }), dx + 0.38, 1.2, wz + 0.46, g);
       const s = makeSign(t, { posts: false, y: 0, w: 0.9, h: 0.22, border: '#c8a868' }); s.position.set(dx, 2.15, wz + 0.46); g.add(s); });
     P.wardrobe = V(wx, wz + 1.6); }
   // Poster & Pferdebilder, Regal mit Pokalen
-  ['#7a4a24', '#2a2a2e', '#c8a070'].forEach((c, k) => { const fr = bx(0.7, 0.5, 0.03, stdMat('#ffffff'), x1 + 0.1, 1.8, z1 + 4.5 + k * 1.0, g); fr.rotation.y = Math.PI / 2; const pic = bx(0.6, 0.4, 0.035, stdMat(c), x1 + 0.12, 1.8, z1 + 4.5 + k * 1.0, g); pic.rotation.y = Math.PI / 2; });
   bx(0.3, 0.04, 1.6, oak, x1 + 0.25, 1.3, z1 + 8.6, g); for (let k = 0; k < 3; k++) mesh(new THREE.CylinderGeometry(0.04, 0.06, 0.2, 10), stdMat('#e8c040', { metalness: 0.8, roughness: 0.25 }), g, x1 + 0.25, 1.42, z1 + 8.0 + k * 0.5, false);
   // ---------- Eigenes Bad ----------
   const glassM = new THREE.MeshStandardMaterial({ color: '#cfe8f2', transparent: true, opacity: 0.35, roughness: 0.05, metalness: 0.2 });
@@ -280,6 +292,7 @@ Heim.buildHouse = function (R) {
   const mb = bx(0.4, 0.5, 0.3, stdMat('#ffd23f'), x1 + 17.6, 1.1, z2 + 3.8, World.scene); bx(0.06, 0.9, 0.06, stdMat('#3a3a3e'), x1 + 17.6, 0.45, z2 + 3.8, World.scene);
   const nm = makeSign('🏡 Familie ' + (Game.p && Game.p.familyName || 'Lindner'), { w: 2.8, h: 0.5, y: 1.6, border: '#2f5d8a' }); nm.position.set(x1 + 23.5, 0, z2 + 3.6); World.scene.add(nm); Heim.nameSign = nm;
   World.zones.haus = { x1, z1, x2, z2 };
+  Heim.decorate(g, x1, z1, z2);
 };
 
 // ---------------------------------------------------------------
@@ -337,7 +350,7 @@ Heim.STEPS = [
   { id: 'fruehstueck', t: 'Frühstücken mit der Familie', icon: '🥐', at: 'table', clock: 7.0, part: 'morgen' },
   { id: 'anziehen', t: 'Anziehen – such dir was aus', icon: '👚', at: 'wardrobe', clock: 7.3, part: 'morgen' },
   { id: 'zaehne', t: 'Zähne putzen', icon: '🪥', at: 'sink', clock: 7.4, part: 'morgen' },
-  { id: 'haare', t: 'Haare machen', icon: '💇', at: 'vanity', clock: 7.5, part: 'morgen' },
+  { id: 'haare', t: 'Haare bürsten & frisieren (im Bad)', icon: '💇', at: 'sink', clock: 7.5, part: 'morgen' },
   { id: 'schminken', t: 'Schminken', icon: '💄', at: 'vanity', clock: 7.55, part: 'morgen' },
   { id: 'schule', t: 'Zur Schule gehen', icon: '🏫', at: 'school', clock: 7.7, part: 'schule', school: true },
   { id: 'mittag', t: 'Mittagessen', icon: '🍝', at: 'table', clock: 13.2, part: 'mittag' },
@@ -387,7 +400,6 @@ Heim.actions = function (add, near, fp) {
   if (!pl.bike && near(P.shed, 3.2)) add('🚲', 'Aufs Fahrrad steigen', () => Heim.mountBike(), st && st.id === 'stall' ? 'pink' : '');
   if (pl.bike) { if (near(P.shed, 3.2)) add('🅿️', 'Fahrrad abstellen', () => { Heim.dismountBike(); Heim.parked.visible = true; }); else if (!World.inZone('haus', fp.x, fp.z)) add('🛑', 'Absteigen & schieben', () => { Heim.dismountBike(); Heim.leftBike = pl.pos.clone(); Heim.showLeftBike(); }); }
   if (!pl.bike && Heim.leftBike && near(Heim.leftBike, 2.5)) add('🚲', 'Wieder aufs Fahrrad', () => { Heim.hideLeftBike(); Heim.mountBike(); });
-  if (near(Heim.toStable, 8)) add('🐴', 'Zum Reitstall radeln', () => Heim.toStableRide(), 'pink');
   if (pl.bike) { Heim.parked.visible = false; }
   // Familie & Hund
   Heim.fam.forEach(f => { if (dist2(fp.x, fp.z, f.p.group.position.x, f.p.group.position.z) < 2.2) add('🤗', `${Heim.famName(f.id)} umarmen`, () => { UI.sfx('ok'); f.p.anim = 'idle'; UI.toast(`🤗 ${Heim.famName(f.id)} drückt dich ganz fest.`); }); });
@@ -497,23 +509,45 @@ Heim.brushTeeth = function (stepId) {
 Heim.atVanity = function () { const pl = Game.player, P = Heim.P; pl.pos.copy(P.vanity); pl.person.group.rotation.y = Math.PI / 2; pl.mode = 'watch'; Game.watchCam = { cam: P.vanity.clone().add(new THREE.Vector3(0.95, 1.45, 0.5)), look: P.vanity.clone().add(new THREE.Vector3(0, 1.35, 0)) }; };
 Heim.leaveVanity = function () { setTimeout(() => { if (Game.player.mode === 'watch') Game.standUp(); }, 1800); };
 Heim.hair = function () {
-  Heim.atVanity(); const c = Game.p.char; let style = c.hairStyle, tie = c.tie || '#26252b';
-  const render = card => { card.querySelector('#hb').innerHTML = `<div class="items">${DATA.hairStyles.map(h => `<button class="item ${style === h.id ? 'on' : ''}" data-h="${h.id}">${h.name}</button>`).join('')}</div><div class="wrow"><b>🎀 Haargummi / Spange</b><div class="wsw">${['#26252b', '#ff5fa2', '#ffffff', '#c43a3a', '#9b5cff', '#ffd23f', '#3d6fd8'].map(col => `<button class="${tie === col ? 'on' : ''}" data-t="${col}" style="background:${col}"></button>`).join('')}</div></div>`;
+  const pl = Game.player, P = Heim.P; pl.pos.copy(P.sink); pl.person.group.rotation.y = 0; G.mode = 'task'; $('actions').style.display = 'none';
+  Game.camTask = { target: P.sink.clone().setY(1.4).add(new THREE.Vector3(0, 0, 0.3)), dist: 1.7, pitch: 0.12, yaw: Math.PI * 0.62, tgtY: null };
+  const brush = new THREE.Group(); mesh(new THREE.BoxGeometry(0.03, 0.14, 0.02), stdMat('#ff8fc1'), brush, 0, -0.02, 0); const head = mesh(new THREE.BoxGeometry(0.06, 0.1, 0.03), stdMat('#ff5fa2'), brush, 0, 0.1, 0);
+  for (let k = 0; k < 12; k++) mesh(new THREE.CylinderGeometry(0.003, 0.003, 0.03, 3), stdMat('#26252b'), head, -0.02 + (k % 3) * 0.02, -0.035 + Math.floor(k / 3) * 0.024, 0.02).rotation.x = Math.PI / 2;
+  pl.person.setHand(brush); let rub = 0;
+  const end = () => { $('c').removeEventListener('pointermove', mv); pl.person.setHand(null); taskUI(''); G.mode = 'play'; $('actions').style.display = ''; UI._actSig = ''; Game.camTask = null; pl.person.anim = 'idle'; };
+  const mv = e => { if (e.buttons || e.pointerType === 'touch') { rub += Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0); pl.person.anim = 'drink'; Heim.teethT = 0.3; if (Math.random() < 0.08) UI.sfx('scrub'); } };
+  $('c').addEventListener('pointermove', mv);
+  taskUI(`<div class="tbar"><div class="ttitle">💇 Haare bürsten</div><div class="thint">Wisch mit dem Finger über den Bildschirm und bürste deine Haare schön durch – von oben nach unten. Du entscheidest, wann sie glänzen.</div><div class="trow"><button class="btn pink" id="hDone">Jetzt Frisur machen 🎀</button></div></div>`);
+  $('hDone').onclick = () => { end(); UI.toast(rub > 500 ? '✨ Die Haare glänzen richtig!' : '💇 Gekämmt!'); Heim.hairStyle(); };
+};
+Heim.hairStyle = function () {
+  const c = Game.p.char; let style = c.hairStyle, tie = c.tie || '#26252b';
+  const render = card => { card.querySelector('#hb').innerHTML = `<div class="items">${DATA.hairStyles.map(h => `<button class="item ${style === h.id ? 'on' : ''}" data-h="${h.id}">${h.name}</button>`).join('')}</div><div class="wrow"><b>🎀 Haargummi / Spange</b><div class="wsw">${['#26252b', '#ff5fa2', '#ffffff', '#c43a3a', '#9b5cff', '#ffd23f', '#3d6fd8', '#3cb84a', '#e8c040'].map(col => `<button class="${tie === col ? 'on' : ''}" data-t="${col}" style="background:${col}"></button>`).join('')}</div></div>`;
     card.querySelectorAll('[data-h]').forEach(b => b.onclick = () => { style = b.dataset.h; UI.sfx('click'); render(card); }); card.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tie = b.dataset.t; UI.sfx('click'); render(card); }); };
-  UI.modal({ title: '💇 Haare machen', wide: true, html: '<p>Du sitzt vor deinem großen Spiegel. Wie willst du heute deine Haare?</p><div id="hb"></div>', onOpen: render,
-    buttons: [{ label: 'So! 💁‍♀️', cls: 'pink', fn: () => { Object.assign(Game.p.char, { hairStyle: style, tie }); Heim.rebuildPlayer(); Heim.done('haare'); Heim.leaveVanity(); } }] });
+  UI.modal({ title: '💇 Frisur vor dem Badspiegel', wide: true, html: '<p>Wie willst du heute deine Haare?</p><div id="hb"></div>', onOpen: render,
+    buttons: [{ label: 'So! 💁‍♀️', cls: 'pink', fn: () => { Object.assign(Game.p.char, { hairStyle: style, tie }); Heim.rebuildPlayer(); Heim.done('haare'); } }] });
 };
 Heim.makeup = function () {
-  Heim.atVanity(); const c = Game.p.char; const m = { lips: c.lips || '', makeup: c.makeup || '', mascara: !!c.mascara, nails: c.nails || '', earrings: c.earrings || '' };
+  Heim.atVanity(); const c = Game.p.char; const K = ['lips', 'makeup', 'mascara', 'nails', 'earrings', 'blush', 'liner', 'glitter', 'freckles'];
+  const m = {}; K.forEach(k => m[k] = c[k] === undefined || c[k] === null ? '' : c[k]); m.mascara = !!c.mascara; m.glitter = !!c.glitter; m.freckles = !!c.freckles;
   const opt = (key, list, title) => `<div class="wrow"><b>${title}</b><div class="wsw">${list.map(([v, col, n]) => `<button class="${String(m[key]) === String(v) ? 'on' : ''}" data-k="${key}" data-v="${v}" title="${n}" style="background:${col}">${v === '' || v === false ? '✖' : ''}</button>`).join('')}</div></div>`;
-  const render = card => { card.querySelector('#mb').innerHTML = opt('lips', [['', '#eee', 'ohne'], ['#d88a8a', '#d88a8a', 'Lipgloss natur'], ['#e86a9a', '#e86a9a', 'Pink'], ['#c0405a', '#c0405a', 'Beerenrot'], ['#c87060', '#c87060', 'Nude']], '💋 Lipgloss') +
-      opt('makeup', [['', '#eee', 'ohne'], ['#c89aa8', '#c89aa8', 'Rosé'], ['#a87a5a', '#a87a5a', 'Braun'], ['#9a7ab8', '#9a7ab8', 'Lila'], ['#7a9ac8', '#7a9ac8', 'Blau']], '👁️ Lidschatten') +
+  const val = () => { const o = {}; K.forEach(k => o[k] = (m[k] === '' ? undefined : m[k])); o.mascara = !!m.mascara; o.glitter = !!m.glitter; o.freckles = !!m.freckles; return o; };
+  const preview = card => { const cv = card.querySelector('#mkPrev'); if (!cv) return; const L = Object.assign({}, Game.player.person.look || c, c, val()); let img; try { img = faceTexture(L, false).image; } catch (e) { return; }
+    const [u, v] = faceUV(0, -0.008, img.width, img.height), [u2] = faceUV(0.05, -0.006, img.width, img.height), hw = Math.abs(u2 - u), hh = hw * 1.05; const x = cv.getContext('2d'); x.clearRect(0, 0, cv.width, cv.height); x.drawImage(img, u - hw, v - hh, hw * 2, hh * 2, 0, 0, cv.width, cv.height); };
+  const render = card => { card.querySelector('#mb').innerHTML =
+      opt('lips', [['', '#eee', 'ohne'], ['#d88a8a', '#d88a8a', 'Natur'], ['#f2a0b8', '#f2a0b8', 'Rosa'], ['#e86a9a', '#e86a9a', 'Pink'], ['#c0405a', '#c0405a', 'Beerenrot'], ['#d8303a', '#d8303a', 'Rot'], ['#e8806a', '#e8806a', 'Koralle'], ['#c87060', '#c87060', 'Nude'], ['#9a5aa8', '#9a5aa8', 'Lila']], '💋 Lippenstift & Lipgloss') +
+      opt('makeup', [['', '#eee', 'ohne'], ['#e0a8b8', '#e0a8b8', 'Rosé'], ['#a87a5a', '#a87a5a', 'Braun'], ['#d8b060', '#d8b060', 'Gold'], ['#9a7ab8', '#9a7ab8', 'Lila'], ['#7a9ac8', '#7a9ac8', 'Blau'], ['#6aa880', '#6aa880', 'Grün'], ['#c8c8d0', '#c8c8d0', 'Silber'], ['#e878a8', '#e878a8', 'Pink']], '👁️ Lidschatten') +
+      opt('glitter', [[false, '#eee', 'ohne'], [true, 'linear-gradient(135deg,#fff,#ffd878,#fff,#ffc8e0)', 'Glitzer']], '✨ Glitzer auf die Lider') +
+      opt('liner', [['', '#eee', 'ohne'], ['#141010', '#141010', 'Schwarz'], ['#5a3a22', '#5a3a22', 'Braun'], ['#2f4a9a', '#2f4a9a', 'Blau'], ['#6a3a8a', '#6a3a8a', 'Lila']], '✏️ Eyeliner') +
       opt('mascara', [[false, '#eee', 'ohne'], [true, '#1a1210', 'Wimperntusche']], '🖌️ Wimperntusche') +
-      opt('nails', [['', '#eee', 'ohne'], ['#ff5fa2', '#ff5fa2', 'Pink'], ['#c43a3a', '#c43a3a', 'Rot'], ['#9b5cff', '#9b5cff', 'Lila'], ['#6ab8e8', '#6ab8e8', 'Hellblau'], ['#f4f0e8', '#f4f0e8', 'Weiß']], '💅 Nagellack') +
-      opt('earrings', [['', '#eee', 'ohne'], ['#e8c040', '#e8c040', 'Gold'], ['#d8d8e0', '#d8d8e0', 'Silber']], '💎 Ohrringe');
-    card.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { const k = b.dataset.k, v = b.dataset.v; m[k] = k === 'mascara' ? v === 'true' : v; UI.sfx('click'); render(card); }); };
-  UI.modal({ title: '💄 Schminken', wide: true, html: '<p>Ein bisschen oder gar nicht – wie du magst.</p><div id="mb"></div>', onOpen: render,
-    buttons: [{ label: 'Fertig 💖', cls: 'pink', fn: () => { Object.assign(Game.p.char, { lips: m.lips || undefined, makeup: m.makeup || undefined, mascara: m.mascara, nails: m.nails || undefined, earrings: m.earrings || undefined }); Heim.rebuildPlayer(); Heim.done('schminken'); Heim.leaveVanity(); } }] });
+      opt('blush', [['', '#eee', 'ohne'], ['#f08aa0', '#f08aa0', 'Rosa'], ['#f0a080', '#f0a080', 'Pfirsich'], ['#d0607a', '#d0607a', 'Beere']], '🌸 Rouge') +
+      opt('freckles', [[false, '#eee', 'ohne'], [true, 'radial-gradient(circle at 30% 40%,#a0603a 2px,transparent 3px),radial-gradient(circle at 65% 60%,#a0603a 2px,transparent 3px),#f4d8c0', 'Sommersprossen']], '🟤 Sommersprossen') +
+      opt('nails', [['', '#eee', 'ohne'], ['#ff5fa2', '#ff5fa2', 'Pink'], ['#f6b8cc', '#f6b8cc', 'Rosa'], ['#c43a3a', '#c43a3a', 'Rot'], ['#9b5cff', '#9b5cff', 'Lila'], ['#6ab8e8', '#6ab8e8', 'Hellblau'], ['#e8c040', '#e8c040', 'Gold'], ['#f4f0e8', '#f4f0e8', 'Weiß'], ['#26252b', '#26252b', 'Schwarz']], '💅 Nagellack') +
+      opt('earrings', [['', '#eee', 'ohne'], ['#e8c040', '#e8c040', 'Gold'], ['#d8d8e0', '#d8d8e0', 'Silber'], ['#ff8fc1', '#ff8fc1', 'Rosa'], ['#f8f4ec', '#f8f4ec', 'Perlen']], '💎 Ohrringe');
+    card.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { const k = b.dataset.k, v = b.dataset.v; m[k] = (k === 'mascara' || k === 'glitter' || k === 'freckles') ? v === 'true' : v; UI.sfx('click'); render(card); }); preview(card); };
+  UI.modal({ title: '💄 Schminken am Schminktisch', wide: true, html: '<div class="mkwrap"><canvas id="mkPrev" width="220" height="230"></canvas><div><p>So viel oder so wenig du magst – im Spiegel siehst du dich.</p><div id="mb"></div></div></div>', onOpen: render,
+    buttons: [{ label: 'Alles abschminken', cls: 'gray', fn: card => { K.forEach(k => m[k] = ''); m.mascara = m.glitter = m.freckles = false; render(card); return true; } },
+      { label: 'Fertig 💖', cls: 'pink', fn: () => { Object.assign(Game.p.char, val()); Heim.rebuildPlayer(); Heim.done('schminken'); Heim.leaveVanity(); } }] });
 };
 // ---- Schule ----
 const QUIZ = [
@@ -521,8 +555,8 @@ const QUIZ = [
   ['Wie heißt ein Pferdekind?', ['Kalb', 'Fohlen', 'Welpe'], 1], ['Was frisst ein Pferd am liebsten?', ['Heu', 'Fleisch', 'Schokolade'], 0], ['125 + 75 = ?', ['190', '200', '210'], 1], ['Welcher Monat hat 28 oder 29 Tage?', ['Februar', 'Mai', 'Juli'], 0],
   ['Wie heißt die Mehrzahl von „Maus“?', ['Mauses', 'Mäuse', 'Mausen'], 1], ['9 × 9 = ?', ['81', '72', '99'], 0], ['Welches Tier ist ein Säugetier?', ['Delfin', 'Hai', 'Forelle'], 0], ['Welche Gangart ist am schnellsten?', ['Schritt', 'Trab', 'Galopp'], 2],
 ];
-Heim.quiz = function (title, n, intro, done) {
-  const qs = QUIZ.slice().sort(() => Math.random() - 0.5).slice(0, n); let i = 0, right = 0;
+Heim.quiz = function (title, n, intro, done, pool) {
+  const qs = (pool || QUIZ).slice().sort(() => Math.random() - 0.5).slice(0, n); let i = 0, right = 0;
   const show = () => { const [q, a] = qs[i]; UI.modal({ title, wide: true, html: `${i === 0 ? `<p>${intro}</p>` : ''}<p><b>Frage ${i + 1} von ${n}:</b> ${q}</p><div class="items">${a.map((x, k) => `<button class="item" data-a="${k}">${x}</button>`).join('')}</div>`, buttons: [],
     onOpen: card => card.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { const ok = +b.dataset.a === qs[i][2]; if (ok) right++; UI.sfx(ok ? 'ok' : 'click'); UI.toast(ok ? '✅ Richtig!' : `Hm, richtig wäre: ${qs[i][1][qs[i][2]]}`); i++; UI.closeModal(true); setTimeout(() => i < n ? show() : done(right), 500); }) }); };
   show();
@@ -530,12 +564,49 @@ Heim.quiz = function (title, n, intro, done) {
 Heim.goSchool = function () {
   Heim.dismountBike(); const pl = Game.player;
   Adv.fadeTo('🏫<br>Schule<br><small>Mathe, Deutsch, Sachkunde …</small>', () => { Game.p.clock = 12.9; pl.pos.copy(Heim.school).add(V(0, 3)); }, () => {
-    Heim.quiz('🏫 In der Schule', 3, 'Deine Lehrerin stellt der Klasse ein paar Fragen:', r => { UI.flash('🔔 Schule ist aus!'); UI.toast(`Du hattest ${r} von 3 richtig. Jetzt schnell nach Hause zum Mittagessen!`, 4500); Heim.done('schule'); });
+    Heim.quiz('🏫 In der Schule', 3, 'Deine Lehrerin stellt der Klasse ein paar Fragen:', r => { UI.toast(`Du hattest ${r} von 3 richtig.`, 3000); setTimeout(() => Heim.hwNote(() => { UI.flash('🔔 Schule ist aus!'); UI.toast('Jetzt schnell nach Hause zum Mittagessen!', 4000); Heim.done('schule'); }), 700); });
   });
 };
+// ---- Hausaufgaben: in der Schule selbst ins Heft schreiben, zu Hause selbst die Reihenfolge wählen ----
+const HW = {
+  Mathe: { icon: '🔢', teacher: 'Herr Wagner', tasks: ['Buch S. 42, Nr. 3 a bis c', 'Arbeitsblatt zu Brüchen', 'Buch S. 57, Nr. 1 und 2', 'Kopfrechnen üben'], q: [['3/4 von 20 = ?', ['12', '15', '16'], 1], ['1/2 + 1/4 = ?', ['2/6', '3/4', '1/8'], 1], ['12 × 12 = ?', ['124', '144', '154'], 1], ['Wie viele Minuten hat eine Stunde und 15 Minuten?', ['65', '75', '85'], 1], ['350 : 7 = ?', ['50', '45', '55'], 0], ['Welche Zahl ist größer: 0,7 oder 0,65?', ['0,7', '0,65', 'gleich'], 0]] },
+  Deutsch: { icon: '📖', teacher: 'Frau Berger', tasks: ['Aufsatz „Mein Lieblingstier“ (eine halbe Seite)', 'Arbeitsblatt Wortarten', 'Gedicht auswendig lernen', 'Buch S. 18 bis 20 lesen'], q: [['Welche Wortart ist „galoppieren“?', ['Nomen', 'Verb', 'Adjektiv'], 1], ['Wie schreibt man es richtig?', ['das Pferd', 'das pferd', 'Das Pferd ist schnel'], 0], ['Was ist ein Adjektiv?', ['schnell', 'Sattel', 'reiten'], 0], ['Mehrzahl von „Stall“?', ['Stalle', 'Ställe', 'Stalls'], 1], ['Welches Wort ist ein Nomen?', ['Trense', 'putzen', 'braun'], 0]] },
+  Englisch: { icon: '🇬🇧', teacher: 'Mrs Miller', tasks: ['Vokabeln Unit 3 lernen', 'Workbook S. 12, Nr. 4', 'Fünf Sätze mit „can“ schreiben'], q: [['Was heißt „Pferd“ auf Englisch?', ['horse', 'house', 'hose'], 0], ['„I ___ ride a horse.“', ['can', 'cans', 'am'], 0], ['Was heißt „stable“?', ['Stall', 'Tisch', 'Stuhl'], 0], ['Was heißt „Hund“?', ['cat', 'dog', 'duck'], 1], ['„She ___ eleven years old.“', ['are', 'is', 'am'], 1]] },
+  Bio: { icon: '🌿', teacher: 'Frau Roth', tasks: ['Steckbrief über ein Haustier', 'Buch S. 30 lesen, Fragen 1 bis 3', 'Pflanze mitbringen und beschreiben'], q: [['Was frisst ein Pferd hauptsächlich?', ['Heu & Gras', 'Fleisch', 'Brot'], 0], ['Pferde sind …', ['Fleischfresser', 'Pflanzenfresser', 'Allesfresser'], 1], ['Wie heißt ein weibliches Pferd?', ['Stute', 'Hengst', 'Wallach'], 0], ['Welches Organ pumpt das Blut?', ['Lunge', 'Herz', 'Magen'], 1], ['Wie viele Zähne hat ein erwachsenes Pferd ungefähr?', ['20', '40', '80'], 1]] },
+  Erdkunde: { icon: '🌍', teacher: 'Herr Schulz', tasks: ['Karte von Deutschland ausmalen', 'Hauptstädte lernen', 'Atlas S. 8 anschauen'], q: [['Hauptstadt von Deutschland?', ['München', 'Berlin', 'Hamburg'], 1], ['Welcher Fluss fließt durch Köln?', ['Rhein', 'Elbe', 'Donau'], 0], ['Wie viele Bundesländer hat Deutschland?', ['12', '16', '20'], 1], ['Welches Meer liegt im Norden Deutschlands?', ['Mittelmeer', 'Nordsee', 'Schwarzes Meer'], 1]] },
+};
+Heim.hwNote = function (after) {
+  const a = Heim.A(); const subs = Object.keys(HW).sort(() => Math.random() - 0.5).slice(0, 3);
+  const ann = subs.map(f => ({ f, t: pick(HW[f].tasks) })); a.hwAnn = ann; a.hw = [];
+  let fach = '';
+  const render = card => {
+    card.querySelector('#hwb').innerHTML = `<div class="hwann">${ann.map(x => `<div>🧑‍🏫 <b>${HW[x.f].teacher}</b> (${x.f}): „Bis morgen: <i>${x.t}</i>.“</div>`).join('')}</div>
+      <div class="hwheft"><div class="hwtitle">📒 Mein Hausaufgabenheft</div>${a.hw.length ? a.hw.map((h, k) => `<div class="hwline">${HW[h.f] ? HW[h.f].icon : '📝'} <b>${h.f}:</b> ${h.w.replace(/</g, '&lt;')} <button class="hwdel" data-del="${k}">✖</button></div>`).join('') : '<div class="hwline hint">Noch nichts eingetragen …</div>'}
+      <div class="hwin"><div class="hwf">${Object.keys(HW).map(f => `<button class="btn small ${fach === f ? 'pink' : 'gray'}" data-f="${f}">${HW[f].icon} ${f}</button>`).join(' ')}</div>
+      <input id="hwText" placeholder="Was ist auf? (selbst aufschreiben)" maxlength="80"><button class="btn pink small" id="hwAdd">✏️ Eintragen</button></div></div>`;
+    card.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { fach = b.dataset.f; UI.sfx('click'); const t = $('hwText').value; render(card); $('hwText').value = t; $('hwText').focus(); });
+    card.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { a.hw.splice(+b.dataset.del, 1); render(card); });
+    $('hwAdd').onclick = () => { const w = $('hwText').value.trim(); if (!fach) { UI.toast('Welches Fach? Tipp oben auf das Fach.'); return; } if (!w) { UI.toast('Schreib auf, was du machen musst ✏️'); return; } a.hw.push({ f: fach, w, done: false }); fach = ''; UI.sfx('ok'); render(card); };
+  };
+  UI.modal({ title: '🔔 Gleich klingelt es – Hausaufgaben aufschreiben!', wide: true, html: '<div id="hwb"></div>', onOpen: render,
+    buttons: [{ label: 'Heft einpacken 🎒', cls: 'pink', fn: () => {
+      const miss = ann.filter(x => !a.hw.some(h => h.f === x.f));
+      if (miss.length && !Heim._hwWarned) { Heim._hwWarned = true; UI.toast(`Hast du alles? Für ${miss.map(x => x.f).join(' und ')} steht noch nichts im Heft!`, 4500); return true; }
+      Heim._hwWarned = false; Game.save(); after && after(); } }] });
+};
 Heim.homework = function () {
-  const pl = Game.player, P = Heim.P; Game.sit({ pos: P.deskSit, rot: Math.PI, look: V(P.deskSit.x, P.deskSit.z - 0.6, 0.9) }); pl.pos.y = 0.05;
-  Heim.quiz('📚 Hausaufgaben', 4, 'Du sitzt an deinem Schreibtisch. Heute auf:', r => { Game.standUp(); pl.pos.copy(P.desk); UI.toast(`📚 Hausaufgaben fertig! (${r} von 4 richtig)`); Heim.done('hausaufgaben'); });
+  const pl = Game.player, P = Heim.P, a = Heim.A(); Game.sit({ pos: P.deskSit, rot: Math.PI, look: V(P.deskSit.x, P.deskSit.z - 0.6, 0.9) }); pl.pos.y = 0.05;
+  const finish = () => { Game.standUp(); pl.pos.copy(P.desk); Heim.done('hausaufgaben'); };
+  if (!a.hw || !a.hw.length) { UI.modal({ title: '📒 Dein Hausaufgabenheft', html: `<p>${Heim.weekend() ? 'Wochenende – keine Hausaufgaben! 🎉' : 'Im Heft steht heute nichts drin … hoffentlich hast du nichts vergessen! 😅'}</p>`, buttons: [{ label: 'OK', cls: 'pink', fn: finish }] }); return; }
+  const list = () => {
+    const open = a.hw.filter(h => !h.done);
+    if (!open.length) { UI.toast('📚 Alle Hausaufgaben fertig! Super!', 3500); UI.sfx('ok'); finish(); return; }
+    UI.modal({ title: '📒 Was machst du zuerst?', wide: true, html: `<p>Du sitzt an deinem Schreibtisch und schlägst dein Heft auf. Tipp an, womit du anfangen willst:</p><div class="items">${a.hw.map((h, k) => `<button class="item ${h.done ? 'used' : ''}" data-k="${k}" ${h.done ? 'disabled' : ''}><span>${h.done ? '✅' : (HW[h.f] ? HW[h.f].icon : '📝')}</span>${h.f}<small>${h.w.replace(/</g, '&lt;')}</small></button>`).join('')}</div>`,
+      buttons: [{ label: 'Später weitermachen', cls: 'gray', fn: () => { Game.standUp(); pl.pos.copy(P.desk); } }],
+      onOpen: card => card.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { const h = a.hw[+b.dataset.k]; UI.closeModal(true);
+        const pool = HW[h.f] ? HW[h.f].q : QUIZ; Heim.quiz(`${HW[h.f] ? HW[h.f].icon : '📝'} ${h.f}: ${h.w}`, 2, 'Los geht\'s:', r => { h.done = true; UI.toast(`✅ ${h.f} erledigt! (${r} von 2 richtig)`); Game.save(); setTimeout(list, 600); }, pool); }) });
+  };
+  list();
 };
 // ---- Zum Stall radeln ----
 Heim.toStableRide = function () {
@@ -625,15 +696,25 @@ Adv.actions = function () {
 const _actionsA = Game.actions;
 Game.actions = function () {
   const A = _actionsA(); if (Adv.away() || !Game.p || !World.P.bikeRack) return A;
-  const pp = Game.player.pos; if (Game.player.mode === 'walk' && dist2(pp.x, pp.z, World.P.bikeRack.x, World.P.bikeRack.z) < 4.5) A.unshift({ icon: '🚲', label: 'Mit dem Fahrrad nach Hause', fn: () => Heim.goHome(false), cls: Game.p.phase === 'abend' ? 'pink' : '' });
+  const pl = Game.player, pp = pl.pos, nearRack = dist2(pp.x, pp.z, World.P.bikeRack.x, World.P.bikeRack.z) < 4.5;
+  A.forEach(a => { if (a.label === 'Tag beenden & schlafen gehen') { a.icon = '🚲'; a.label = 'Feierabend – mit dem Rad nach Hause'; } });
+  if (pl.bike) { const B = []; if (nearRack) B.push({ icon: '🅿️', label: 'Fahrrad abstellen', fn: () => Heim.dismountBike(true), cls: 'pink' }); else B.push({ icon: '🛑', label: 'Absteigen', fn: () => { Heim.dismountBike(); Heim.leftBike = pl.pos.clone(); Heim.showLeftBike(); } }); return B.concat(A.filter(a => a.icon === '📸' || a.icon === '🎈')); }
+  if (pl.mode === 'walk' && nearRack && World.parkedBike && World.parkedBike.visible) A.unshift({ icon: '🚲', label: 'Aufs Fahrrad steigen', fn: () => Heim.mountBike(), cls: Game.p.phase === 'abend' ? 'pink' : '' });
+  if (pl.mode === 'walk' && Heim.leftBike && dist2(pp.x, pp.z, Heim.leftBike.x, Heim.leftBike.z) < 2.5) A.unshift({ icon: '🚲', label: 'Wieder aufs Fahrrad', fn: () => { Heim.hideLeftBike(); Heim.mountBike(); } });
   return A;
 };
 // Abends: statt "Gute Nacht" am Stall radelst du nach Hause
 const _endDayA = Game.endDay;
-Game.endDay = function () { if (Game.p && Game.p.alltag) Heim.goHome(true); else _endDayA(); };
+Game.endDay = function () {
+  if (!(Game.p && Game.p.alltag)) return _endDayA();
+  if (Game.hs.where === 'led' || Game.hs.where === 'ridden') { UI.toast(`Bring ${Game.horse.look.name} erst in die Box!`); return; }
+  UI.closeModal(true); Game.p.alltag.feierabend = true; Game.freeGoal = { p: World.P.bikeRack, t: '🚲 Zum Fahrradständer am Tor – dann radelst du nach Hause!' };
+  UI.toast(`🌙 Feierabend! Sag ${Game.horse.look.name} Gute Nacht und radel nach Hause – am Tor steht dein Fahrrad.`, 5000); UI._actSig = '';
+};
 // Spielstart: neue Spielstände beginnen zu Hause im Bett, alte bekommen die Neuigkeit
 const _startA = Game.start;
 Game.start = function (p, first) {
+  if (first) p.news18 = true;
   const fresh = !p.alltag; if (fresh) p.alltag = first ? { step: 'wecker', day: p.day, stallMode: 'nachmittag' } : { step: 'amStall', day: p.day, stallMode: 'frueh' };
   if (!p.char.outfit) p.char.outfit = 'reiten';
   Heim.applyStallPhases(p);
@@ -647,3 +728,191 @@ Game.start = function (p, first) {
   } else if (fresh) setTimeout(() => { if (UI.modalOpen) return; UI.modal({ title: '✨ Neu: Dein Zuhause!', wide: true, html: `<p>Du hast jetzt ein <b>Zuhause in Lindenau</b>: ein riesiges Zimmer mit Schreibtisch, Schminktisch, eigenem Bad und großem Kleiderschrank – und deine Familie mit eurem Border Collie!</p><p>🚲 Am <b>Fahrradständer vorne am Hoftor</b> kannst du jederzeit nach Hause radeln. Abends fährst du automatisch heim, isst mit deiner Familie und gehst schlafen. Morgens klingelt der Wecker – und dann geht's zur Schule.</p><p>Außerdem neu: Hufe musst du jetzt hochheben, Sattel & Co. ziehst du mit dem Finger aufs Pferd, und es gibt <b>Außenboxen</b> mit Abschwitzdecken hinter der Reithalle.</p>`, buttons: [{ label: 'Super! 😍', cls: 'pink' }] }); }, 1500);
 };
 // Speichern: zu Hause Position merken
+
+// ---------------------------------------------------------------
+// 7) Radweg zwischen Lindenau und Reitstall – du fährst selbst!
+// ---------------------------------------------------------------
+REGIONS.radweg = { id: 'radweg', cx: 11500, half: 200, name: 'Radweg', icon: '🚲', the: 'den Radweg', inn: 'auf dem Radweg', mapBg: '#9bd47a' };
+const RX = lx => REGIONS.radweg.cx + lx;
+const RW_END = 176;
+Heim.rw = { horses: [] };
+Adv.WORLD.radweg = {
+  tint: { top: '#5ea9f5', bottom: '#e6eef0', far: 340, near: 110, k: 0.45 },
+  build(R) {
+    R.h = (lx, lz) => advEdge(R, lx, lz);
+    advTerrain(R, { map: TEX.grass, color: (c, lx, lz, y) => { c.set('#82bd5f'); if (y > 2) c.lerp(_tc.set('#5f8f48'), clamp(y / 20, 0, 1)); } });
+    // Radweg (rötlicher Asphalt) mit Mittelstreifen
+    const path = stdMat('#a9634c', { map: TEX.concrete, roughness: 0.9 });
+    flat(RX(-195), -1.8, RX(195), 1.8, path, 0.035, 4, false); advMapRect(R, RX(-195), -1.8, RX(195), 1.8, '#c9785a');
+    const dash = []; for (let t = -190; t < 190; t += 4) dash.push({ x: RX(t), y: 0.05, z: 0, sx: 1.4, sy: 1, sz: 0.1 }); advInst(new THREE.BoxGeometry(1, 0.02, 1), stdMat('#f2f2f2'), dash, false);
+    // Felder links und rechts (Weizen, Raps, Mais, Acker)
+    const fields = [[-170, 6, -110, 60, '#d9b552'], [-100, 6, -40, 55, '#e9d63a'], [-30, 6, 40, 60, '#6f9a3c'], [50, 6, 120, 55, '#8a6a46'], [-170, -60, -90, -6, '#7fae4a'], [-80, -55, -10, -6, '#d9b552'], [80, -60, 160, -6, '#e9d63a']];
+    fields.forEach(([a, b, c, d, col]) => { flat(RX(a), b, RX(c), d, stdMat(col, { map: TEX.straw, roughness: 1 }), 0.03, 6, false); advMapRect(R, RX(a), b, RX(c), d, col); });
+    // Maispflanzen auf einem Feld
+    const corn = []; for (let x = -28; x < 38; x += 1.6) for (let z = 8; z < 58; z += 1.4) corn.push({ x: RX(x + rand(-0.3, 0.3)), y: 0, z: z + rand(-0.3, 0.3), sx: 0.12, sy: rand(1.6, 2.1), sz: 0.12 });
+    advInst(new THREE.CylinderGeometry(0.5, 1, 1, 4).translate(0, 0.5, 0), stdMat('#5e8f35', { roughness: 1 }), corn, false);
+    // Bäume & Hecken am Weg
+    const trees = []; for (let t = -185; t < 185; t += rand(9, 16)) for (const sd of [-1, 1]) { if (Math.random() < 0.35) continue; const x = RX(t), z = sd * rand(4, 5.5); trees.push({ x, y: 0, z, s: rand(0.8, 1.2), ry: rand(6.28) }); advCol(x, z, 0.4); }
+    for (let i = 0; i < 70; i++) { const lx = rand(-185, 185), lz = (Math.random() < 0.5 ? -1 : 1) * rand(65, 170); trees.push({ x: RX(lx), y: 0, z: lz, s: rand(0.9, 1.6), ry: rand(6.28) }); }
+    advInst(GEO.round(), VMAT, trees);
+    // Pferdekoppel mit grasenden Pferden (Holzzaun)
+    const fm = stdMat('#8b5a2b', { roughness: 0.9 }); const kx1 = 130, kx2 = 180, kz1 = 8, kz2 = 50;
+    for (let x = kx1; x <= kx2; x += 2.5) for (const z of [kz1, kz2]) bx(0.14, 1.2, 0.14, fm, RX(x), 0.6, z, World.scene);
+    for (let z = kz1; z <= kz2; z += 2.5) for (const x of [kx1, kx2]) bx(0.14, 1.2, 0.14, fm, RX(x), 0.6, z, World.scene);
+    for (const hy of [0.55, 1.05]) { for (const z of [kz1, kz2]) bx(kx2 - kx1, 0.1, 0.06, fm, RX((kx1 + kx2) / 2), hy, z, World.scene); for (const x of [kx1, kx2]) bx(0.06, 0.1, kz2 - kz1, fm, RX(x), hy, (kz1 + kz2) / 2, World.scene); }
+    for (const z of [kz1, kz2]) { addCol(RX(kx1), z - 0.1, RX(kx2), z + 0.1); } for (const x of [kx1, kx2]) addCol(RX(x) - 0.1, kz1, RX(x) + 0.1, kz2);
+    advMapRect(R, RX(kx1), kz1, RX(kx2), kz2, '#a6dc7a');
+    for (let i = 0; i < 4; i++) { const h = new Horse(randomLook(false), randomTack()); h.pos.set(RX(rand(kx1 + 5, kx2 - 5)), 0, rand(kz1 + 5, kz2 - 5)); h.heading = rand(6.28); World.scene.add(h.group); Heim.rw.horses.push({ h, t: rand(5), r: [RX(kx1 + 4), kz1 + 4, RX(kx2 - 4), kz2 - 4] }); }
+    // Bauernhof mit Scheune
+    { const g = new THREE.Group(); g.position.set(RX(-60), 0, -40); World.scene.add(g); const wm = stdMat('#efe4d2', { map: TEX.concrete }), red = stdMat('#8a3328', { map: TEX.planks });
+      bx(14, 5, 9, wm, 0, 2.5, 0, g); for (const sd of [-1, 1]) { const r = bx(14.6, 0.2, 6, stdMat('#5b4a42'), 0, 6.3, sd * 2.4, g); r.rotation.x = sd * 0.62; }
+      bx(12, 6, 10, red, 20, 3, 2, g); for (const sd of [-1, 1]) { const r = bx(12.6, 0.2, 6.4, stdMat('#4a3a32'), 20, 7.6, 2 + sd * 2.6, g); r.rotation.x = sd * 0.62; }
+      bx(4, 4.5, 0.2, stdMat('#5a2a20', { map: TEX.planks }), 20, 2.25, 7.05, g);
+      for (let k = 0; k < 6; k++) { const hb = makeHayBale(false); hb.position.set(14 + k * 1.05, 0.23, 9.5); g.add(hb); }
+      addCol(RX(-67), -44.5, RX(-53), -35.5); addCol(RX(-46), -43, RX(-34), -33); advMapRect(R, RX(-67), -44.5, RX(-34), -33, '#c8a888'); }
+    // Bänke, Wegweiser, Laternen
+    for (const t of [-90, 30, 110]) { const b = makeBench('#7a4a24'); b.position.set(RX(t), 0, -3.2); World.scene.add(b); }
+    advSign('🏡 Lindenau ←   → Reitstall 🐴', RX(-150), 3.2, 0, '#3cb84a'); advSign('🐴 Reitstall Regenbogenhof →', RX(150), -3.2, Math.PI, '#ff5fa2');
+    advSign('← 🏡 Lindenau', RX(0), -3.4, Math.PI, '#2f6fd8');
+    advMapIcon(R, '🏡', RX(-185), 0); advMapIcon(R, '🐴', RX(185), 0);
+  },
+  update(dt, focus) {
+    Heim.rw.horses.forEach(o => { const h = o.h; o.t -= dt; if (o.t < 0) { o.t = rand(4, 10); o.tx = Math.random() < 0.5 ? V(rand(o.r[0], o.r[2]), rand(o.r[1], o.r[3])) : null; }
+      if (o.tx) { const a = Math.atan2(o.tx.x - h.pos.x, o.tx.z - h.pos.z); h.heading += angDiff(h.heading, a) * Math.min(1, dt * 2); h.speed = dist2(h.pos.x, h.pos.z, o.tx.x, o.tx.z) > 1.5 ? 1.2 : 0; h.pos.x += Math.sin(h.heading) * h.speed * dt; h.pos.z += Math.cos(h.heading) * h.speed * dt; h.headTarget = h.speed ? 0 : -1; if (!h.speed) o.tx = null; } else { h.speed = 0; h.headTarget = -1; }
+      h.gait = h.speed ? 'schritt' : 'halt'; h.update(dt); });
+    const pl = Game.player; if (G.mode !== 'play' || !pl.bike) return; const lx = pl.pos.x - REGIONS.radweg.cx;
+    if (lx > RW_END) Heim.arriveStable(); else if (lx < -RW_END) Heim.arriveHome();
+  },
+  actions(add, near, fp) {
+    const pl = Game.player;
+    if (!pl.bike && Heim.leftBike && near(Heim.leftBike, 2.5)) add('🚲', 'Wieder aufs Fahrrad', () => { Heim.hideLeftBike(); Heim.mountBike(); }, 'pink');
+    if (pl.bike) add('🛑', 'Absteigen & Pause', () => { Heim.dismountBike(); Heim.leftBike = pl.pos.clone(); Heim.showLeftBike(); });
+    Heim.rw.horses.forEach(o => { if (near(o.h.pos, 3.2)) add('🐴', 'Pferd über den Zaun streicheln', () => { o.h.headTarget = 0.3; o.t = 4; o.tx = null; UI.sfx('ok'); Game.horseLove && Game.horseLove(o.h, 'pet', true); }); });
+  },
+};
+// Radweg betreten (aus Lindenau nach Osten oder vom Hoftor nach Süden)
+Heim.enterRadweg = function (fromHome) {
+  if (Heim._rwBusy) return; Heim._rwBusy = true; const pl = Game.player, bike = pl.bike;
+  Adv.fadeTo(fromHome ? '🚲<br>Radweg zum Reitstall' : '🚲<br>Radweg nach Lindenau', () => {
+    if (World.parkedBike) World.parkedBike.visible = false;
+    Adv.go('radweg', V(RX(fromHome ? -RW_END + 6 : RW_END - 6), 0.8 * (fromHome ? 1 : -1)), fromHome ? Math.PI / 2 : -Math.PI / 2);
+    if (bike && !pl.bike) Heim.mountBike();
+  }, () => { Heim._rwBusy = false; UI.toast(fromHome ? '🚲 Tritt in die Pedale! Der Reitstall liegt am Ende des Radwegs →' : '🚲 Ab nach Hause! Lindenau liegt am Ende des Radwegs ←', 4000); });
+};
+// Am Reitstall ankommen (Fahrrad bleibt unter dir – stell es am Fahrradständer ab)
+Heim.arriveStable = function () {
+  if (Heim._rwBusy) return; Heim._rwBusy = true; const a = Heim.A(), p = Game.p;
+  Adv.fadeTo('🐴<br>Reitstall Regenbogenhof', () => {
+    if (a.step !== 'amStall') { a.stallMode = p.clock < 12 ? 'frueh' : 'nachmittag'; a.step = 'amStall'; }
+    a.feierabend = false; Heim.applyStallPhases(); Heim.hideLeftBike();
+    if (p.phase === 'zuhause') p.phase = 'morgen'; p.clock = Math.max(p.clock, PHASES[p.phase].start);
+    Adv.go('main', World.P.radwegIn.clone(), Math.PI); if (!Game.player.bike) Heim.mountBike(); if (World.parkedBike) World.parkedBike.visible = false;
+  }, () => { Heim._rwBusy = false; UI.flash('🐴 Am Reitstall!'); UI.toast(`Stell dein Fahrrad am Fahrradständer am Tor ab. ${Game.horse.look.name} wartet schon!`, 4500); Game.freeGoal = { p: World.P.bikeRack, t: '🅿️ Stell dein Fahrrad am Fahrradständer ab' }; Game.applyPhase(); Game.save(); });
+};
+// Zu Hause ankommen
+Heim.arriveHome = function () {
+  if (Heim._rwBusy) return; Heim._rwBusy = true; const a = Heim.A(), p = Game.p;
+  Adv.fadeTo('🏡<br>Lindenau', () => {
+    if (a.step === 'amStall' || a.feierabend) {
+      if (a.feierabend || p.clock >= 16) { a.step = 'abendessen'; p.clock = Math.max(p.clock, 19.4); }
+      else { a.step = p.clock < 14 ? 'mittag' : 'abendessen'; p.clock = Math.max(p.clock, p.clock < 14 ? 13 : 19.4); }
+    }
+    a.feierabend = false; Heim.clearInv(); p.phase = 'zuhause'; Heim.applyStallPhases();
+    Adv.go('heim', V(Heim.toStable.x - 4, Heim.toStable.z), -Math.PI / 2); if (!Game.player.bike) Heim.mountBike(); Heim.placeFamily();
+  }, () => { Heim._rwBusy = false; UI.flash('🏡 Lindenau'); UI.toast(`Fahr nach Hause und stell dein Rad in den Schuppen. ${Heim.dogName()} wartet schon!`, 4500); Game.save(); });
+};
+// Auslöser: am Ende der Straße in Lindenau bzw. hinter dem Hoftor
+const _heimUpdRW = Heim.update;
+Heim.update = function (dt, focus) {
+  _heimUpdRW(dt, focus); const pl = Game.player;
+  if (G.mode === 'play' && Heim.toStable && pl.pos.x > Heim.toStable.x + 3 && Math.abs(pl.pos.z - Heim.toStable.z) < 10) { if (pl.bike) Heim.enterRadweg(true); else if (!Heim._walkWarn) { Heim._walkWarn = true; UI.toast('🚲 Zum Reitstall ist es zu weit zum Laufen – hol dein Fahrrad aus dem Schuppen!'); setTimeout(() => Heim._walkWarn = false, 6000); } }
+};
+const _worldUpdRW = World.update;
+World.update = function (dt, t, px, pz) {
+  _worldUpdRW(dt, t, px, pz); const pl = Game.player;
+  if (!pl || Adv.away() || G.mode !== 'play' || !World.P.radwegOut) return;
+  const o = World.P.radwegOut; if (dist2(pl.pos.x, pl.pos.z, o.x, o.z) < 5) { if (pl.bike) Heim.enterRadweg(false); else if (!Heim._walkWarn && Game.p.alltag) { Heim._walkWarn = true; UI.toast('🚲 Nach Lindenau fährst du mit dem Fahrrad – es steht am Fahrradständer am Tor.'); setTimeout(() => Heim._walkWarn = false, 6000); } }
+};
+// Ziel & Anzeige auf dem Radweg
+const _goalRW = Adv.goal; Adv.goal = function () {
+  if (Adv.cur !== 'radweg') return _goalRW();
+  const home = Heim.A().step !== 'amStall' && !Heim.A().feierabend ? false : true; // amStall/feierabend → wir wollen nach Hause
+  const toHome = Heim._rwDir === 'home' || (Heim._rwDir !== 'stall' && home);
+  if (!Game.player.bike && Heim.leftBike) return { p: Heim.leftBike, t: '🚲 Steig wieder aufs Fahrrad' };
+  return toHome ? { p: V(RX(-RW_END - 4), 0), t: '🏡 Radel nach Hause nach Lindenau ←' } : { p: V(RX(RW_END + 4), 0), t: '🐴 Radel zum Reitstall →' };
+};
+const _hudRW = Adv.hud; Adv.hud = function (gl) { if (Adv.cur !== 'radweg') return _hudRW(gl); return `<div class="goal">👉 ${gl.t}</div><div class="tl"><div>🚲 <b>Radweg</b> zwischen Lindenau und dem Reitstall</div><div class="hint">Lenk mit dem Finger wie beim Reiten. Laufen (schnell) = schneller treten.</div></div>`; };
+const _enterRWA = Heim.enterRadweg; Heim.enterRadweg = function (fromHome) { Heim._rwDir = fromHome ? 'stall' : 'home'; _enterRWA(fromHome); };
+const _advActRW = Adv.actions;
+Adv.actions = function () {
+  if (Adv.cur !== 'radweg') return _advActRW();
+  const A = [], add = (icon, label, fn, cls) => A.push({ icon, label, fn, cls }); const fp = Adv.focus(), near = (v, r) => v && dist2(fp.x, fp.z, v.x, v.z) < r;
+  Adv.WORLD.radweg.actions(add, near, fp); add('📸', 'Foto machen', () => Game.takePhoto()); return A;
+};
+
+// ---------------------------------------------------------------
+// 8) Dekoration: Linnis Zimmer & Bad schön bunt und gemütlich
+// ---------------------------------------------------------------
+function horsePicture(bg1, bg2, horse, mane) {
+  const c = mkCanvas(256, 192), x = c.getContext('2d'); const gr = x.createLinearGradient(0, 0, 0, 192); gr.addColorStop(0, bg1); gr.addColorStop(1, bg2); x.fillStyle = gr; x.fillRect(0, 0, 256, 192);
+  x.fillStyle = '#6aa84a'; x.fillRect(0, 140, 256, 52);
+  x.fillStyle = horse; x.beginPath(); x.ellipse(128, 118, 58, 26, 0, 0, 7); x.fill(); // Körper
+  x.beginPath(); x.moveTo(160, 105); x.quadraticCurveTo(180, 60, 196, 48); x.lineTo(214, 56); x.quadraticCurveTo(198, 86, 182, 120); x.fill(); // Hals
+  x.beginPath(); x.ellipse(214, 66, 22, 11, 0.7, 0, 7); x.fill(); // Kopf
+  for (const lx of [86, 100, 150, 166]) x.fillRect(lx, 128, 8, 34);
+  x.strokeStyle = mane; x.lineWidth = 7; x.beginPath(); x.moveTo(164, 102); x.quadraticCurveTo(182, 64, 198, 46); x.stroke(); x.beginPath(); x.moveTo(72, 112); x.quadraticCurveTo(56, 130, 62, 150); x.stroke();
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
+}
+Heim.decorate = function (g, x1, z1, z2) {
+  const M = (c, o) => stdMat(c, Object.assign({ roughness: 0.8 }, o || {}));
+  const glow = c => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.9 });
+  // Wandpaneele unten in Flieder, Tapete mit Pünktchen-Gefühl oben
+  bx(0.04, 1.0, 10.8, M('#d8c4ec'), x1 + 0.17, 0.5, z1 + 5.5, g); bx(12.8, 1.0, 0.04, M('#d8c4ec'), x1 + 6.5, 0.5, z1 + 0.17, g);
+  bx(0.05, 0.06, 10.8, M('#ffffff'), x1 + 0.18, 1.02, z1 + 5.5, g); bx(12.8, 0.06, 0.05, M('#ffffff'), x1 + 6.5, 1.02, z1 + 0.18, g);
+  // Großes Fenster mit Sprossen, Vorhängen und Blumen auf der Fensterbank (Westwand)
+  { const wz = z1 + 5.6, sky = new THREE.MeshStandardMaterial({ color: '#bfe4ff', emissive: '#9fd2ff', emissiveIntensity: 0.55, roughness: 0.1 });
+    bx(0.06, 1.8, 2.4, sky, x1 + 0.18, 1.75, wz, g);
+    for (const dz of [-1.22, 0, 1.22]) bx(0.1, 1.9, 0.08, M('#ffffff'), x1 + 0.22, 1.75, wz + dz, g); for (const dy of [0.82, 1.75, 2.68]) bx(0.1, 0.08, 2.5, M('#ffffff'), x1 + 0.22, dy, wz, g);
+    bx(0.32, 0.07, 2.7, M('#ffffff'), x1 + 0.3, 0.8, wz, g);
+    for (const sd of [-1, 1]) { const cur = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.4, 0.7, 1, 1, 10), M('#ff9cc4', { roughness: 1 })); cur.position.set(x1 + 0.34, 1.55, wz + sd * 1.55); const pp = cur.geometry.attributes.position; for (let k = 0; k < pp.count; k++) pp.setX(k, pp.getX(k) + Math.sin(pp.getZ(k) * 22) * 0.04); cur.geometry.computeVertexNormals(); g.add(cur); }
+    bx(0.08, 0.06, 3.9, M('#e8c98a', { metalness: 0.5 }), x1 + 0.3, 2.82, wz, g);
+    ['#ff5fa2', '#ffd23f', '#9b5cff'].forEach((c, k) => { mesh(new THREE.CylinderGeometry(0.09, 0.07, 0.16, 10), M('#c8643a'), g, x1 + 0.32, 0.92, wz - 0.8 + k * 0.8, false); for (let f = 0; f < 5; f++) mesh(new THREE.SphereGeometry(0.045, 6, 5), M(c), g, x1 + 0.32 + rand(-0.05, 0.05), 1.06 + rand(0, 0.08), wz - 0.8 + k * 0.8 + rand(-0.06, 0.06), false); mesh(new THREE.SphereGeometry(0.08, 6, 5), M('#4f9a3c'), g, x1 + 0.32, 1.02, wz - 0.8 + k * 0.8, false); });
+  }
+  // Lichterkette über dem Bett
+  for (let k = 0; k <= 26; k++) { const t = k / 26, lx = x1 + 0.4 + t * 4.2, ly = 2.55 - Math.sin(t * Math.PI * 3) ** 2 * 0.22; mesh(new THREE.SphereGeometry(0.035, 6, 5), glow(['#ffe7a0', '#ffc0e0', '#c0e8ff', '#fff0c0'][k % 4]), g, lx, ly, z1 + 0.2, false); }
+  // Pferdebilder (Wand zum Flur) & Pinnwand mit Turnierschleifen über dem Schreibtisch
+  [['#9fd2ff', '#e8f4ff', '#5a3a22', '#2a1a10'], ['#ffc8a0', '#ffe8d0', '#f0ece4', '#d8d0c0'], ['#c8b0ff', '#f0e8ff', '#26252b', '#111']].forEach(([a, b, h, mn], k) => {
+    const fr = bx(1.0, 0.78, 0.04, M('#ffffff'), x1 + 7.7 + k * 1.15, 1.75, z1 + 10.88, g); const pic = mesh(new THREE.PlaneGeometry(0.88, 0.66), new THREE.MeshStandardMaterial({ map: horsePicture(a, b, h, mn), roughness: 0.8 }), g, x1 + 7.7 + k * 1.15, 1.75, z1 + 10.85, false); pic.rotation.y = Math.PI; });
+  bx(1.6, 0.9, 0.04, M('#c8a070', { map: TEX.planks }), x1 + 9.6, 1.85, z1 + 0.18, g);
+  ['#2f6fd8', '#c43a3a', '#ffd23f', '#3cb84a', '#ffffff'].forEach((c, k) => { const rx = x1 + 9.0 + k * 0.3, ry = 1.95 + (k % 2) * 0.08; mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.02, 14), M(c), g, rx, ry, z1 + 0.22, false).rotation.x = Math.PI / 2; for (const sd of [-1, 1]) { const rb = bx(0.05, 0.22, 0.01, M(c), rx + sd * 0.03, ry - 0.15, z1 + 0.22, g); rb.rotation.z = sd * 0.15; } });
+  for (let k = 0; k < 4; k++) bx(0.16, 0.12, 0.01, M(['#fff6a0', '#a0e0ff', '#ffc0d8', '#c0ffc0'][k]), x1 + 9.1 + k * 0.32, 1.6, z1 + 0.21, g);
+  // Bunter runder Teppich & Sitzsack, Kuscheltiere
+  ['#ff9cc4', '#ffd23f', '#8fcaff', '#9ee6b4', '#c6a2ff'].forEach((c, k) => mesh(new THREE.CylinderGeometry(1.7 - k * 0.32, 1.7 - k * 0.32, 0.02, 36), M(c, { roughness: 1 }), g, x1 + 6.5, 0.07 + k * 0.004, z1 + 6.2, false));
+  { const bb = mesh(new THREE.SphereGeometry(0.5, 16, 12), M('#ff5fa2', { roughness: 1 }), g, x1 + 1.3, 0.35, z1 + 8.2); bb.scale.set(1, 0.7, 1); addCol(x1 + 0.8, z1 + 7.7, x1 + 1.8, z1 + 8.7); }
+  const teddy = (px, py, pz, c) => { mesh(new THREE.SphereGeometry(0.12, 10, 8), M(c, { roughness: 1 }), g, px, py, pz, false); mesh(new THREE.SphereGeometry(0.085, 10, 8), M(c, { roughness: 1 }), g, px, py + 0.17, pz, false); for (const sd of [-1, 1]) mesh(new THREE.SphereGeometry(0.035, 6, 5), M(c, { roughness: 1 }), g, px + sd * 0.06, py + 0.25, pz, false); };
+  teddy(x1 + 1.3, 0.62, z1 + 0.9, '#c8a070'); teddy(x1 + 2.7, 0.62, z1 + 0.85, '#f8f0f4'); teddy(x1 + 1.5, 0.78, z1 + 8.2, '#b48cff');
+  // Bücherregal mit bunten Büchern
+  { const sx = x1 + 5.2, sz = z1 + 10.75; bx(1.6, 1.9, 0.35, M('#ffffff'), sx, 0.95, sz, g); addCol(sx - 0.8, sz - 0.2, sx + 0.8, sz + 0.2);
+    for (let r = 0; r < 4; r++) { let bx0 = sx - 0.7; while (bx0 < sx + 0.62) { const w = rand(0.04, 0.08), h = rand(0.2, 0.32); bx(w, h, 0.22, M(pick(['#ff5fa2', '#2f6fd8', '#ffd23f', '#3cb84a', '#9b5cff', '#ff8c2a', '#c43a3a', '#18c6b5'])), bx0 + w / 2, 0.12 + r * 0.46 + h / 2, sz - 0.04, g); bx0 += w + 0.005; } } }
+  // Pflanzen in den Ecken
+  for (const [px, pz] of [[x1 + 12.5, z1 + 0.6], [x1 + 0.6, z1 + 10.3]]) { mesh(new THREE.CylinderGeometry(0.22, 0.17, 0.4, 12), M('#f6f0e8'), g, px, 0.2, pz); for (let k = 0; k < 9; k++) { const lf = mesh(new THREE.SphereGeometry(0.14, 6, 5), M('#3f8a3a'), g, px + rand(-0.15, 0.15), 0.5 + rand(0, 0.6), pz + rand(-0.15, 0.15), false); lf.scale.set(0.6, 1.4, 0.6); } addCol(px - 0.25, pz - 0.25, px + 0.25, pz + 0.25); }
+  // Schuhe vor dem Kleiderschrank
+  [['#f6f6f4', 4.6], ['#26252b', 5.2], ['#ff5fa2', 5.8], ['#5a3a22', 6.6]].forEach(([c, dx], k) => { for (const sd of [-1, 1]) { const sh = bx(0.11, k === 3 ? 0.4 : 0.1, 0.26, M(c), x1 + dx + sd * 0.08, k === 3 ? 0.24 : 0.09, z1 + 1.15, g); } });
+  // Schminktisch: Palette, Pinselbecher, Parfum, Schmuckkästchen, Föhn
+  { const vx = x1 + 12.3, vz = z1 + 4.6; ['#e86a9a', '#c89aa8', '#9a7ab8', '#d8b060', '#7a9ac8', '#6aa880'].forEach((c, k) => mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.012, 10), M(c), g, vx - 0.15 + (k % 3) * 0.07, 0.8, vz + 0.1 + Math.floor(k / 3) * 0.07, false));
+    mesh(new THREE.CylinderGeometry(0.04, 0.035, 0.1, 10), M('#f2b8c8'), g, vx + 0.1, 0.84, vz - 0.2, false); for (let k = 0; k < 4; k++) { const br = bx(0.012, 0.16, 0.012, M('#26252b'), vx + 0.1 + rand(-0.02, 0.02), 0.92, vz - 0.2 + rand(-0.02, 0.02), g); br.rotation.z = rand(-0.2, 0.2); }
+    ['#ffc8e0', '#c8e8ff', '#fff0a8'].forEach((c, k) => { mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.09, 8), new THREE.MeshStandardMaterial({ color: c, transparent: true, opacity: 0.75, roughness: 0.1 }), g, vx - 0.05 + k * 0.07, 0.83, vz + 0.28, false); mesh(new THREE.SphereGeometry(0.018, 6, 5), M('#e8c98a', { metalness: 0.7 }), g, vx - 0.05 + k * 0.07, 0.89, vz + 0.28, false); });
+    bx(0.16, 0.08, 0.12, M('#ff8fc1'), vx - 0.2, 0.82, vz - 0.25, g); bx(0.17, 0.02, 0.13, M('#e8c98a', { metalness: 0.6 }), vx - 0.2, 0.87, vz - 0.25, g); }
+  // ---------- Bad ----------
+  const zb = z1 + 11;
+  { const wx = x1 + 3.5, sky = new THREE.MeshStandardMaterial({ color: '#cfeaff', emissive: '#a8d8ff', emissiveIntensity: 0.5, roughness: 0.4 }); // Milchglas-Fenster an der Westwand
+    bx(0.06, 1.0, 1.2, sky, x1 + 0.18, 1.9, zb + 3.6, g); bx(0.1, 1.1, 0.06, M('#ffffff'), x1 + 0.21, 1.9, zb + 3.0, g); bx(0.1, 1.1, 0.06, M('#ffffff'), x1 + 0.21, 1.9, zb + 4.2, g); bx(0.1, 0.06, 1.26, M('#ffffff'), x1 + 0.21, 1.37, zb + 3.6, g); bx(0.1, 0.06, 1.26, M('#ffffff'), x1 + 0.21, 2.43, zb + 3.6, g); }
+  // Fliesen-Bordüre in Mint, Handtuchhalter mit bunten Handtüchern, Badematte, Wäschekorb, Regal mit Flaschen
+  bx(0.04, 1.2, 6.8, M('#a8e6d4', { roughness: 0.3 }), x1 + 0.17, 0.6, zb + 3.5, g); bx(6.8, 1.2, 0.04, M('#a8e6d4', { roughness: 0.3 }), x1 + 3.5, 0.6, z2 - 0.17, g);
+  bx(1.2, 0.03, 0.03, M('#c8c8cc', { metalness: 0.9 }), x1 + 5.6, 1.4, zb + 0.2, g); ['#ff9cc4', '#8fcaff', '#ffd23f'].forEach((c, k) => bx(0.34, 0.6, 0.05, M(c, { roughness: 1 }), x1 + 5.2 + k * 0.38, 1.12, zb + 0.23, g));
+  flat(x1 + 3.4, z2 - 2.0, x1 + 4.6, z2 - 1.3, M('#ff9cc4', { roughness: 1 }), 0.06, 1, false);
+  mesh(new THREE.CylinderGeometry(0.25, 0.21, 0.5, 14), M('#e8dcc8', { map: TEX.straw }), g, x1 + 5.6, 0.25, zb + 0.7); addCol(x1 + 5.3, zb + 0.4, x1 + 5.9, zb + 1.0);
+  bx(1.0, 0.03, 0.22, M('#ffffff'), x1 + 4.0, 2.05, z2 - 0.21, g); ['#ff5fa2', '#9b5cff', '#18c6b5', '#ffd23f', '#ffffff'].forEach((c, k) => mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.14 + (k % 2) * 0.05, 8), M(c, { roughness: 0.3 }), g, x1 + 3.62 + k * 0.18, 2.13, z2 - 0.21, false));
+  { const hd = new THREE.Group(); hd.position.set(x1 + 4.55, 0.95, z2 - 0.33); g.add(hd); mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.18, 10), M('#ff5fa2'), hd).rotation.z = Math.PI / 2; mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.14, 8), M('#ff5fa2'), hd, 0.05, -0.08, 0); }
+  { const pl = mesh(new THREE.CylinderGeometry(0.16, 0.12, 0.3, 12), M('#ffffff'), g, x1 + 6.6, 0.15, zb + 3.4); for (let k = 0; k < 7; k++) { const lf = mesh(new THREE.SphereGeometry(0.1, 6, 5), M('#3f8a3a'), g, x1 + 6.6 + rand(-0.1, 0.1), 0.4 + rand(0, 0.4), zb + 3.4 + rand(-0.1, 0.1), false); lf.scale.set(0.6, 1.5, 0.6); } }
+};

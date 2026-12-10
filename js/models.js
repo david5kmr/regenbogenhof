@@ -104,7 +104,7 @@ class Horse {
     const isBay = L.color === '#6b3d1e' || L.color === '#3e2414' || L.color === '#8a4b22';
     const pointM = stdMat(isBay ? '#1d1b20' : shade(L.color, -0.1), { roughness: 0.5 });
     const white = stdMat('#f7f4ee', { roughness: 0.6 });
-    const hoofM = stdMat('#4a3f3a', { roughness: 0.45 });
+    const hoofM = new THREE.MeshPhysicalMaterial({ color: '#3a3330', roughness: 0.4, clearcoat: 0.3, clearcoatRoughness: 0.5 }), hoofLight = new THREE.MeshPhysicalMaterial({ color: '#9a8a74', roughness: 0.45, clearcoat: 0.3, clearcoatRoughness: 0.5 });
     const B = this.body;
     const legH = 1.04 * legF; const bodyY = legH + 0.3; this.legH = legH; this.bodyY = bodyY; this.bF = bF; this.LZ = 1.1;
     this.backY = bodyY + this.torsoA(0.2);
@@ -199,11 +199,11 @@ class Horse {
       const j = mesh(new THREE.SphereGeometry(front ? 0.068 : 0.075, 12, 10), front ? coat : coat, knee, 0, 0, front ? 0.005 : -0.02); j.scale.set(0.85, 1.1, front ? 0.95 : 1.25);
       if (!front) { const ph = mesh(new THREE.SphereGeometry(0.035, 8, 6), coat, knee, 0, 0.02, -0.075); }
       // Röhrbein, Fesselgelenk, Fessel
-      mesh(lathe([[0.05, -l + 0.12], [0.047, -l * 0.5], [0.055, -0.05], [0.06, 0.02]]), lm, knee);
+      mesh(lathe([[0.056, -l + 0.12], [0.052, -l * 0.55], [0.058, -0.05], [0.064, 0.02]]), lm, knee);
       if (sockH) { /* Beine dunkel, oben weich in Fellfarbe */ mesh(lathe([[0.058, -0.06], [0.064, 0.04]]), coat, knee); }
-      const fet = mesh(new THREE.SphereGeometry(0.062, 12, 8), lm, knee, 0, -l + 0.11, -0.01); fet.scale.set(0.9, 1, 1.1);
+      const fet = mesh(new THREE.SphereGeometry(0.068, 14, 10), lm, knee, 0, -l + 0.11, -0.012); fet.scale.set(0.9, 1, 1.1);
       const past = mesh(new THREE.CylinderGeometry(0.048, 0.055, 0.12, 10), lm, knee, 0, -l + 0.04, 0.025); past.rotation.x = -0.35;
-      const hoof = mesh(new THREE.CylinderGeometry(0.058, 0.08, 0.1, 14), hoofM, knee, 0, -l - 0.05, 0.035); hoof.rotation.x = -0.12;
+      const hoof = mesh(new THREE.CylinderGeometry(0.062, 0.084, 0.11, 18), socks ? hoofLight : hoofM, knee, 0, -l - 0.05, 0.035); hoof.rotation.x = -0.12;
       // Hufsohle mit Strahl (sieht man, wenn der Huf hochgehoben wird)
       { const sole = mesh(new THREE.CircleGeometry(0.074, 18), stdMat('#6e675c', { roughness: 1 }), hoof, 0, -0.0505, 0, false); sole.rotation.x = Math.PI / 2;
         const frog = mesh(new THREE.ConeGeometry(0.03, 0.08, 3), stdMat('#3d342b', { roughness: 1 }), hoof, 0, -0.051, -0.01, false); frog.rotation.x = -Math.PI / 2; frog.scale.set(1, 1, 0.08); }
@@ -218,21 +218,21 @@ class Horse {
   }
   buildMane() {
     const g = new THREE.Group(); const L = this.look; const nl = this.neckLen; const long = this.breed.maneLong;
-    const n = 22; const cols = this.hairColors(L.maneColor, L.manePattern, n);
-    const mats = {}; const matOf = c => mats[c] || (mats[c] = stdMat(c, { roughness: 0.7, side: THREE.DoubleSide }));
+    const n = 30; const cols = this.hairColors(L.maneColor, L.manePattern, n);
+    const mats = {}; const matOf = c => mats[c] || (mats[c] = new THREE.MeshStandardMaterial({ color: '#ffffff', map: hairTexture(c), roughness: 0.55, side: THREE.DoubleSide }));
     if (L.manePattern === 'geflochten') {
       for (let i = 0; i < 11; i++) { const h = 0.06 + i / 10 * 0.86; const k = mesh(new THREE.SphereGeometry(0.045, 10, 8), matOf(this.hairColors(L.maneColor, 'einfarbig', 1)[0]), g, 0, h * nl, this.crestZ(h) - 0.02); k.scale.set(0.9, 1.25, 0.9); }
     } else {
       // Strähnen: schmale, nach unten spitz zulaufende Bänder, die über die rechte Halsseite fallen
       for (let i = 0; i < n; i++) {
         const h = 0.04 + i / (n - 1) * 0.9; const y = h * nl; const cz = this.crestZ(h);
-        for (let k = 0; k < 2; k++) {
-          const len = (long ? 0.42 : 0.24) * rand(0.8, 1.1) * (1 - h * 0.25); const wid = nl / n * 1.9;
+        for (let k = 0; k < 3; k++) {
+          const len = (long ? 0.44 : 0.26) * rand(0.75, 1.12) * (1 - h * 0.25) * (k === 2 ? 0.8 : 1); const wid = nl / n * 2.1;
           const shape = new THREE.PlaneGeometry(wid, len, 1, 4); const p = shape.attributes.position;
           for (let q = 0; q < p.count; q++) { const yy = p.getY(q), fr = (len / 2 - yy) / len; p.setX(q, p.getX(q) * (1 - fr * 0.7)); p.setZ(q, fr * fr * 0.16); }
           shape.translate(0, -len / 2, 0); shape.computeVertexNormals();
           const m = mesh(shape, matOf(cols[i]), g, 0.01 + 0.01 * k, y + rand(-0.01, 0.01), cz - 0.012 - 0.01 * k);
-          const be = -0.15 + k * 0.22 + rand(-0.06, 0.06), cb = Math.cos(be), sb = Math.sin(be);
+          const be = -0.18 + k * 0.17 + rand(-0.06, 0.06), cb = Math.cos(be), sb = Math.sin(be);
           m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-cb, 0, -sb), new THREE.Vector3(-sb, 0, cb)));
         }
       }
@@ -254,7 +254,7 @@ class Horse {
     const geo = new THREE.LatheGeometry(prof, 10);
     for (let i = 0; i < n; i++) {
       const a = i / n * Math.PI * 2, r = 0.032 + (i % 3) * 0.008;
-      const m = mesh(geo, stdMat(cols[i % cols.length], { roughness: 0.7 }), tg, Math.cos(a) * r, -0.2, Math.sin(a) * r);
+      const m = mesh(geo, new THREE.MeshStandardMaterial({ color: '#ffffff', map: hairTexture(cols[i % cols.length]), roughness: 0.55, side: THREE.DoubleSide }), tg, Math.cos(a) * r, -0.2, Math.sin(a) * r);
       m.rotation.z = Math.cos(a) * 0.06; m.rotation.x = Math.sin(a) * 0.06; m.scale.y = rand(0.88, 1.05);
     }
   }
@@ -435,7 +435,7 @@ function faceUV(X, Y, W, H) { // Punkt vorne auf dem Gesicht (Kopf-Koordinaten) 
 }
 function faceTexture(L, closed) {
   const eyesC = L.eyes || ['#6b4a2e', '#3d6fa8', '#4f7a3a', '#5a3a22'][Math.abs(hashStr(L.skin + L.hair + (L.shirt || ''))) % 4];
-  const key = 'face' + [L.skin, L.hair, L.lips, L.makeup, L.freckles, L.adult, L.male, L.brows, eyesC, closed ? 'zu' : ''].join('|'); if (_texCache[key]) return _texCache[key];
+  const key = 'face' + [L.skin, L.hair, L.lips, L.makeup, L.freckles, L.adult, L.male, L.brows, L.blush, L.liner, L.glitter, eyesC, closed ? 'zu' : ''].join('|'); if (_texCache[key]) return _texCache[key];
   const W = 1024, H = 512, c = mkCanvas(W, H), x = c.getContext('2d'); const sk = new THREE.Color(L.skin);
   const css = (col, a = 1) => { const h = col.getHex(); return `rgba(${h >> 16 & 255},${h >> 8 & 255},${h & 255},${a})`; };
   x.fillStyle = L.skin; x.fillRect(0, 0, W, H);
@@ -447,6 +447,7 @@ function faceTexture(L, closed) {
   // Wangen leicht rosig, Schatten unter Wangenknochen & um die Augen
   for (const s of [1, -1]) { blob(s * 0.05, -0.022, 0.025, warm, L.makeup ? 0.28 : 0.16); blob(s * 0.036, 0.012, 0.02, shadow, 0.18); blob(s * 0.058, -0.045, 0.02, shadow, 0.08); }
   blob(0, -0.02, 0.012, warm, 0.1); // Nasenspitze
+  if (L.blush) for (const s of [1, -1]) { blob(s * 0.052, -0.019, 0.03, new THREE.Color(L.blush), 0.4); blob(s * 0.05, -0.015, 0.014, new THREE.Color(L.blush).lerp(new THREE.Color('#ffffff'), 0.3), 0.18); } // Rouge
   // Augenlider-Schatten / Lidschatten
   for (const s of [1, -1]) blob(s * 0.035, 0.022, 0.014, L.makeup ? new THREE.Color(L.makeup === true ? '#a87a9a' : L.makeup) : dark, L.makeup ? 0.45 : 0.22);
   // Augenbrauen: viele feine Härchen
@@ -474,8 +475,10 @@ function faceTexture(L, closed) {
       x.restore();
     }
     // Wimpernkranz oben (dick) & unten (fein)
-    x.strokeStyle = '#1a1210'; x.lineCap = 'round'; x.lineWidth = L.male ? 3 : (L.makeup || L.mascara ? 5.5 : 4.2); x.beginPath(); for (let i = 0; i <= 24; i++) { const [u, v] = up(-1 + i / 12); i ? x.lineTo(u, v) : x.moveTo(u, v); } x.stroke();
+    x.strokeStyle = '#1a1210'; x.lineCap = 'round'; x.lineWidth = L.male ? 3 : L.liner ? 7 : (L.makeup || L.mascara ? 5.5 : 4.2); x.beginPath(); for (let i = 0; i <= 24; i++) { const [u, v] = up(-1 + i / 12); i ? x.lineTo(u, v) : x.moveTo(u, v); } x.stroke();
     if (!L.male) for (let i = 2; i <= 22; i += 2) { const t = -1 + i / 12, [u, v] = up(t); x.lineWidth = 1.6; x.beginPath(); x.moveTo(u, v); x.lineTo(u + s * t * 4 + s * 3, v - 6 - (1 - t * t) * 3); x.stroke(); }
+    if (L.liner) { const [u, v] = up(s > 0 ? 1 : -1); x.strokeStyle = L.liner === true ? '#141010' : L.liner; x.lineWidth = 4.5; x.beginPath(); x.moveTo(u - s * 6, v + 1); x.lineTo(u + s * 13, v - 8); x.stroke(); }
+    if (L.glitter) for (let i = 0; i < 26; i++) { const t = -0.9 + r() * 1.8, [u, v] = up(t); x.fillStyle = r() < 0.5 ? 'rgba(255,255,255,0.95)' : 'rgba(255,215,120,0.95)'; x.beginPath(); x.arc(u + (r() - 0.5) * 6, v - 4 - r() * 9, 1 + r() * 1.3, 0, 7); x.fill(); }
     if (!closed) { x.strokeStyle = css(dark, 0.6); x.lineWidth = 1.4; x.beginPath(); for (let i = 3; i <= 24; i++) { const [u, v] = lo(-1 + i / 12); i > 3 ? x.lineTo(u, v) : x.moveTo(u, v); } x.stroke(); }
   }
   // Nasenlöcher & Nasenflügel
@@ -516,11 +519,11 @@ function headGeometry(L) {
         d -= 0.004 * Math.exp(-(((x - sx * 0.035) / 0.016) ** 2) - (((y - 0.011) / 0.012) ** 2)); // Augenhöhle
         d += 0.0035 * Math.exp(-(((x - sx * 0.036) / 0.022) ** 2) - (((y - 0.035) / 0.007) ** 2)); // Brauenbogen
         d += 0.006 * Math.exp(-(((x - sx * 0.052) / 0.018) ** 2) - (((y + 0.012) / 0.014) ** 2)); // Wangenknochen
-        d += 0.0035 * Math.exp(-(((x - sx * 0.0115) / 0.006) ** 2) - (((y + 0.029) / 0.006) ** 2)); // Nasenflügel
+        d += 0.004 * Math.exp(-(((x - sx * 0.012) / 0.0085) ** 2) - (((y + 0.028) / 0.0075) ** 2)); // Nasenflügel (rund)
       }
-      const ny = clamp((0.022 - y) / 0.052, 0, 1); d += (0.004 + 0.016 * Math.pow(ny, 1.3)) * Math.exp(-((x / (0.0075 + 0.004 * ny)) ** 2)) * (y < 0.026 && y > -0.03 ? 1 : 0); // Nasenrücken
-      d += 0.007 * Math.exp(-((x / 0.012) ** 2) - (((y + 0.026) / 0.008) ** 2)); // Nasenspitze
-      d -= 0.004 * Math.exp(-((x / 0.008) ** 2) - (((y + 0.038) / 0.004) ** 2)); // unter der Nase
+      const ny = clamp((0.022 - y) / 0.052, 0, 1), nw = clamp((0.028 - y) / 0.012, 0, 1) * clamp((y + 0.034) / 0.01, 0, 1); d += (0.003 + 0.0095 * Math.pow(ny, 1.5)) * Math.exp(-((x / (0.011 + 0.007 * ny)) ** 2)) * nw * nw * (3 - 2 * nw); // Nasenrücken (weich, nicht spitz)
+      d += 0.008 * Math.exp(-((x / 0.0155) ** 2) - (((y + 0.025) / 0.0105) ** 2)); // Nasenspitze (rundlich)
+      d -= 0.0032 * Math.exp(-((x / 0.01) ** 2) - (((y + 0.038) / 0.005) ** 2)); // unter der Nase
       d += 0.004 * Math.exp(-((x / 0.017) ** 2) - (((y + 0.046) / 0.006) ** 2)); // Oberlippe
       d += 0.0035 * Math.exp(-((x / 0.015) ** 2) - (((y + 0.055) / 0.005) ** 2)); // Unterlippe
       d -= 0.003 * Math.exp(-((x / 0.02) ** 2) - (((y + 0.064) / 0.005) ** 2)); // Kinnfalte

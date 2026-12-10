@@ -238,8 +238,8 @@ Game.chooseWeather = function (after) {
 };
 Game.updateWeather = function (dt) {
   const W = Game.weather; W.t -= dt; const plan = Game.planFor();
-  if (plan) { if (plan !== W.last) { W.last = W.type = plan; UI.toast(Game.weatherMsg(plan)); if ((plan === 'regen' || plan === 'gewitter') && !Adv.away()) NPC.say(NPC.hall.teacher.head, 'Mia: Es regnet – gut, dass wir eine Halle haben!', 4); } else if (Adv.cur !== 'eis') W.type = plan; }
-  else if (W.t <= 0) { const old = W.type; W.type = W.last = Game.randWeather(); W.t = rand(150, 320); if (W.type !== old) { UI.toast(Game.weatherMsg(W.type)); if (W.type === 'regen') NPC.say(NPC.hall.teacher.head, 'Mia: Es regnet – gut, dass wir eine Halle haben!', 4); } }
+  if (plan) { if (plan !== W.last) { W.last = W.type = plan; UI.toast(Game.weatherMsg(plan)); if ((plan === 'regen' || plan === 'gewitter') && !Adv.away()) NPC.say(NPC.hall.teacher.head, 'Herr Kessler: Es regnet – gut, dass wir eine Halle haben!', 4); } else if (Adv.cur !== 'eis') W.type = plan; }
+  else if (W.t <= 0) { const old = W.type; W.type = W.last = Game.randWeather(); W.t = rand(150, 320); if (W.type !== old) { UI.toast(Game.weatherMsg(W.type)); if (W.type === 'regen') NPC.say(NPC.hall.teacher.head, 'Herr Kessler: Es regnet – gut, dass wir eine Halle haben!', 4); } }
   if (Adv.cur === 'eis') return; // Die Eiswelt macht ihren eigenen Schnee
   const rn = Game.rain, snow = W.type === 'schnee', wet = W.type === 'regen' || W.type === 'gewitter';
   rn.visible = wet || snow;

@@ -37,7 +37,7 @@ NPC.updateBubbles = function (dt, camera) {
 
 function makeLesson(scene, track, n, teacherName, teacherPos, opts = {}) {
   const L = { track, riders: [], gait: 'schritt', dir: 1, cmdT: 4, cmd: '', name: teacherName, active: true, jumps: opts.jumps, haltT: 0, male: !!opts.male };
-  L.teacher = new Person(Object.assign(randomKid(true), { hairStyle: opts.hair || 'zopf', shirt: opts.shirt || '#ff5fa2', pants: '#26252b' }));
+  L.teacher = new Person(Object.assign(randomKid(true), { hairStyle: opts.hair || 'zopf', shirt: opts.shirt || '#ff5fa2', pants: '#26252b' }, opts.look || {}));
   L.teacher.group.position.copy(teacherPos); scene.add(L.teacher.group);
   for (let i = 0; i < n; i++) {
     const h = new Horse(randomLook(opts.pony || Math.random() < 0.3), randomTack()); h.setGear({ saddle: true, bridle: true, pad: true }); scene.add(h.group);
@@ -100,9 +100,9 @@ NPC.init = function (scene) {
   for (let i = 0; i < 2; i++) NPC.addWanderer(scene, new Horse(randomLook(false)), 'koppel1');
   // Kleine Ponys im Park
   for (let i = 0; i < 3; i++) NPC.addWanderer(scene, new Horse(Object.assign(randomLook(true), { breed: 'shetty' })), 'park');
-  // Reitstunde in der Halle mit Mia
-  NPC.hall = makeLesson(scene, World.hallTrack, 4, 'Mia', V(43.5, -11), { shirt: '#ff5fa2', hair: 'zopf' });
-  NPC.hall.teacher.name = 'Mia';
+  // Reitstunde in der Halle mit Reitlehrer Herr Kessler
+  NPC.hall = makeLesson(scene, World.hallTrack, 4, 'Herr Kessler', V(43.5, -11), { shirt: '#2f4a6a', hair: 'kurz', male: true, look: { adult: true, male: true, hair: '#7a7068', pants: '#e8e0d0', boots: '#26252b', outfit: 'reiten', skin: '#e8b896' } });
+  NPC.hall.teacher.name = 'Herr Kessler';
   // Reitplatz mit Jonas
   NPC.platz = makeLesson(scene, World.platzTrack, 3, 'Jonas', V(55, 30), { shirt: '#2f7dff', hair: 'kurz', jumps: true, male: true });
   // Gruppenausritt mit Lena

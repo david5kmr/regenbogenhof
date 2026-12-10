@@ -116,7 +116,9 @@ function stripeTexture(color) {
 function coatTexture(base, second, pattern, seed) {
   const r = seeded(seed || 7); const c = mkCanvas(512, 256), x = c.getContext('2d');
   x.fillStyle = base; x.fillRect(0, 0, 512, 256);
-  for (let i = 0; i < 2500; i++) { x.fillStyle = r() > 0.5 ? 'rgba(0,0,0,0.035)' : 'rgba(255,255,255,0.03)'; x.fillRect(r() * 512, r() * 256, 2, 5); }
+  // weiche Licht-/Schatten-Flecken (Muskeln, Glanz) und feine Fellhaare
+  for (let i = 0; i < 40; i++) { const px = r() * 512, py = r() * 256, rr = 20 + r() * 50, lt = r() > 0.5; const g = x.createRadialGradient(px, py, 0, px, py, rr); g.addColorStop(0, lt ? 'rgba(255,240,220,0.07)' : 'rgba(0,0,0,0.06)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(px - rr, py - rr, rr * 2, rr * 2); }
+  for (let i = 0; i < 9000; i++) { x.fillStyle = r() > 0.5 ? 'rgba(0,0,0,0.045)' : 'rgba(255,255,255,0.035)'; x.fillRect(r() * 512, r() * 256, 1, 3 + r() * 3); }
   x.fillStyle = second;
   if (pattern === 'gescheckt') {
     for (let i = 0; i < 8; i++) {

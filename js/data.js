@@ -80,7 +80,7 @@ const DATA = {
     { id: 'moehre', name: 'Möhren', unit: 'Stück', icon: '🥕', min: 0, max: 5, def: 1 },
   ],
   activities: [
-    { id: 'reitstunde', name: 'Reitstunde (Gruppe)', icon: '🎓', group: true, place: 'halle', teacher: 'Mia', where: 'Reithalle' },
+    { id: 'reitstunde', name: 'Reitstunde (Gruppe)', icon: '🎓', group: true, place: 'halle', teacher: 'Herr Kessler', where: 'Reithalle' },
     { id: 'springstunde', name: 'Springstunde (Gruppe)', icon: '🏇', group: true, place: 'platz', teacher: 'Jonas', where: 'Reitplatz' },
     { id: 'ausritt_gruppe', name: 'Ausreiten in der Gruppe', icon: '🌲', group: true, place: 'treffpunkt', teacher: 'Lena', where: 'Wald' },
     { id: 'ausritt', name: 'Alleine ausreiten', icon: '🌳', group: false, place: 'wald', where: 'Wald & Feldweg' },
