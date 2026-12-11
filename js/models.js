@@ -43,6 +43,24 @@ function smooth01(x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * 
 function disposeTree(o) { o.traverse(n => { if (n.geometry) n.geometry.dispose(); if (n.material) { (Array.isArray(n.material) ? n.material : [n.material]).forEach(m => { if (m.map && m.map !== TEX.planks) m.map.dispose && 0; m.dispose(); }); } }); }
 
 // ---------------- PFERD ----------------
+// biegsamer, flacher Riemen (Zügel): Geometrie mit fester Größe, die entlang von Punkten gebogen wird
+function flexStrap(n) {
+  const g = new THREE.BufferGeometry(); const pos = new Float32Array((n + 1) * 4 * 3), idx = [];
+  for (let k = 0; k < n; k++) for (let s = 0; s < 4; s++) { const a = k * 4 + s, b = k * 4 + (s + 1) % 4, c = a + 4, d = b + 4; idx.push(a, c, b, b, c, d); }
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); return g;
+}
+const _bsT = new THREE.Vector3(), _bsS = new THREE.Vector3(), _bsU = new THREE.Vector3(), _bsUp = new THREE.Vector3(0, 1, 0);
+function bendStrap(g, pts, w, th) {
+  const p = g.attributes.position, n = pts.length - 1;
+  for (let k = 0; k <= n; k++) {
+    _bsT.copy(pts[Math.min(n, k + 1)]).sub(pts[Math.max(0, k - 1)]).normalize();
+    _bsS.crossVectors(_bsT, _bsUp); if (_bsS.lengthSq() < 1e-6) _bsS.set(1, 0, 0); _bsS.normalize(); _bsU.crossVectors(_bsS, _bsT).normalize();
+    const c = pts[k], q = [[w, th], [-w, th], [-w, -th], [w, -th]];
+    // Riemen liegt flach: Breite seitlich zum Pferdehals, Dicke nach oben
+    for (let s = 0; s < 4; s++) p.setXYZ(k * 4 + s, c.x + _bsU.x * q[s][0] * 0.5 + _bsS.x * q[s][1], c.y + _bsU.y * q[s][0] * 0.5 + _bsS.y * q[s][1], c.z + _bsU.z * q[s][0] * 0.5 + _bsS.z * q[s][1]);
+  }
+  p.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere();
+}
 class Horse {
   constructor(look, tack) {
     (Horse.all || (Horse.all = [])).push(this);
@@ -58,9 +76,9 @@ class Horse {
   get heading() { return this.group.rotation.y; }
   set heading(v) { this.group.rotation.y = v; }
   // ---- Körperform: Rumpf als geformte Fläche (t: -1 hinten … +1 vorne, phi: 0 oben, ±PI unten) ----
-  torsoW(t) { return (0.37 + 0.06 * gss(t, -0.5, 0.32) + 0.015 * gss(t, 0.35, 0.3) - 0.03 * gss(t, 0.78, 0.18)) * this.bF; }
-  torsoA(t) { return 0.42 + 0.11 * gss(t, 0.66, 0.16) + 0.05 * gss(t, -0.52, 0.26) - 0.025 * gss(t, 0.08, 0.28); }
-  torsoB(t) { return 0.43 + 0.05 * gss(t, 0.38, 0.32) - 0.1 * gss(t, -0.42, 0.22) - 0.04 * gss(t, 0.9, 0.12); }
+  torsoW(t) { return (0.345 + 0.06 * gss(t, -0.5, 0.32) + 0.015 * gss(t, 0.35, 0.3) - 0.03 * gss(t, 0.78, 0.18)) * this.bF; }
+  torsoA(t) { return 0.405 + 0.11 * gss(t, 0.66, 0.16) + 0.05 * gss(t, -0.52, 0.26) - 0.025 * gss(t, 0.08, 0.28); }
+  torsoB(t) { return 0.405 + 0.05 * gss(t, 0.38, 0.32) - 0.1 * gss(t, -0.42, 0.22) - 0.04 * gss(t, 0.9, 0.12); }
   torsoPt(t, phi, off = 0, out = new THREE.Vector3()) {
     const ex = t < 0 ? 2.4 : 2.7; const f = Math.pow(Math.max(0, 1 - Math.pow(Math.abs(t), ex)), 1 / ex);
     const c = Math.cos(phi), s = Math.sin(phi);
@@ -99,14 +117,14 @@ class Horse {
     const L = this.look, br = DATA.breeds.find(b => b.id === L.breed) || DATA.breeds[0]; this.breed = br;
     const S = br.scale; this.S = S; this.group.scale.setScalar(S);
     const legF = br.leg || 1, bF = br.body || 1;
-    const coat = new THREE.MeshPhysicalMaterial({ color: '#ffffff', map: coatTexture(L.color, L.pattern2 || '#ffffff', L.pattern, hashStr(L.name + L.color)), roughness: 0.5, metalness: 0.0, sheen: 0.7, sheenRoughness: 0.45, sheenColor: new THREE.Color(L.color).lerp(new THREE.Color('#ffffff'), 0.55) });
+    const coat = new THREE.MeshPhysicalMaterial({ color: '#ffffff', map: coatTexture(L.color, L.pattern2 || '#ffffff', L.pattern, hashStr(L.name + L.color)), roughness: 0.62, metalness: 0.0, sheen: 0.8, sheenRoughness: 0.5, sheenColor: new THREE.Color(L.color).lerp(new THREE.Color('#ffffff'), 0.55) });
     this.coatMat = coat; const coatAO = coat.clone(); coatAO.vertexColors = true; this.coatAO = coatAO;
     const isBay = L.color === '#6b3d1e' || L.color === '#3e2414' || L.color === '#8a4b22';
     const pointM = stdMat(isBay ? '#1d1b20' : shade(L.color, -0.1), { roughness: 0.5 });
     const white = stdMat('#f7f4ee', { roughness: 0.6 });
     const hoofM = new THREE.MeshPhysicalMaterial({ color: '#3a3330', roughness: 0.4, clearcoat: 0.3, clearcoatRoughness: 0.5 }), hoofLight = new THREE.MeshPhysicalMaterial({ color: '#9a8a74', roughness: 0.45, clearcoat: 0.3, clearcoatRoughness: 0.5 });
     const B = this.body;
-    const legH = 1.04 * legF; const bodyY = legH + 0.3; this.legH = legH; this.bodyY = bodyY; this.bF = bF; this.LZ = 1.1;
+    const legH = 1.12 * legF; const bodyY = legH + 0.3; this.legH = legH; this.bodyY = bodyY; this.bF = bF; this.LZ = 1.1;
     this.backY = bodyY + this.torsoA(0.2);
     // Rumpf
     const torso = this.sheet(-1, 1, () => [-Math.PI, Math.PI], () => 0, 48, 40, coatAO, B, true); torso.geometry.translate(0, -bodyY, 0); torso.position.y = bodyY;
@@ -155,8 +173,11 @@ class Horse {
       const n = mesh(new THREE.SphereGeometry(0.028, 10, 8), dark, head, sx * 0.052, -0.035, 0.635, false); n.scale.set(0.7, 1.15, 0.45); n.rotation.z = sx * 0.4;
       // Augen
       const S0 = this.headSec(0.3);
-      const eye = mesh(new THREE.SphereGeometry(0.032, 12, 10), dark, head, sx * (S0.w - 0.012), 0.045, S0.z, false); eye.scale.set(0.6, 0.85, 1.1);
-      const shine = mesh(new THREE.SphereGeometry(0.008, 6, 4), white, head, sx * (S0.w + 0.006), 0.058, S0.z + 0.012, false);
+      const eyeM = this._eyeM || (this._eyeM = new THREE.MeshPhysicalMaterial({ color: '#21130c', roughness: 0.15, clearcoat: 1, clearcoatRoughness: 0.05 }));
+      const eye = mesh(new THREE.SphereGeometry(0.027, 14, 10), eyeM, head, sx * (S0.w - 0.012), 0.045, S0.z, false); eye.scale.set(0.6, 0.8, 1.15);
+      // Augenbogen (Knochen über dem Auge) – lässt das Auge tiefer liegen
+      { const br = mesh(new THREE.SphereGeometry(0.03, 12, 8), coat, head, sx * (S0.w - 0.016), 0.068, S0.z - 0.004); br.scale.set(0.55, 0.45, 1.2); }
+      const shine = mesh(new THREE.SphereGeometry(0.0035, 6, 4), stdMat('#d8d4cc', { roughness: 0.3 }), head, sx * (S0.w + 0.003), 0.054, S0.z + 0.01, false);
       const lidM = mesh(new THREE.SphereGeometry(0.036, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.42), lid, head, sx * (S0.w - 0.014), 0.05, S0.z, false); lidM.scale.set(0.65, 0.8, 1.15); lidM.rotation.x = -0.2;
       const closed = mesh(new THREE.SphereGeometry(0.035, 12, 10), lid, head, sx * (S0.w - 0.011), 0.045, S0.z, false); closed.scale.set(0.62, 0.86, 1.12); closed.visible = false; (this.blinkLids = this.blinkLids || []).push(closed);
       // Wimpern
@@ -248,13 +269,14 @@ class Horse {
     const L = this.look; const tg = this.tail = new THREE.Group(); tg.position.set(0, this.bodyY + 0.16, -0.99); tg.rotation.x = 0.35; this.body.add(tg);
     mesh(new THREE.CylinderGeometry(0.045, 0.07, 0.24, 10), this.coatMat, tg, 0, -0.12, -0.01);
     const long = this.breed.maneLong; const len = long ? 1.0 : 0.82;
-    const n = L.tailPattern === 'geflochten' ? 0 : 12, cols = this.hairColors(L.tailColor, L.tailPattern, Math.max(n, 6));
+    const n = L.tailPattern === 'geflochten' ? 0 : 18, cols = this.hairColors(L.tailColor, L.tailPattern, Math.max(n, 6));
     if (L.tailPattern === 'geflochten') { const m = stdMat(cols[0], { roughness: 0.75 }); for (let i = 0; i < 7; i++) mesh(new THREE.SphereGeometry(0.068 - i * 0.006, 10, 8), m, tg, 0, -0.27 - i * 0.1, 0).scale.set(1, 1.3, 1); mesh(new THREE.ConeGeometry(0.06, 0.28, 10), m, tg, 0, -1.05, 0).rotation.x = Math.PI; return; }
-    const prof = []; for (let i = 0; i <= 10; i++) { const t = i / 10; prof.push(new THREE.Vector2(0.004 + 0.055 * Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.85) * (1 - t * 0.35), -t * len)); }
+    const prof = []; for (let i = 0; i <= 10; i++) { const t = i / 10; prof.push(new THREE.Vector2(0.004 + 0.068 * Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.85) * (1 - t * 0.35), -t * len)); }
     const geo = new THREE.LatheGeometry(prof, 10);
     for (let i = 0; i < n; i++) {
-      const a = i / n * Math.PI * 2, r = 0.032 + (i % 3) * 0.008;
-      const m = mesh(geo, new THREE.MeshStandardMaterial({ color: '#ffffff', map: hairTexture(cols[i % cols.length]), roughness: 0.55, side: THREE.DoubleSide }), tg, Math.cos(a) * r, -0.2, Math.sin(a) * r);
+      const a = i / n * Math.PI * 2, r = 0.032 + (i % 3) * 0.01;
+      const tm = this._tailM || (this._tailM = {}); const cc = cols[i % cols.length];
+      const m = mesh(geo, tm[cc] || (tm[cc] = new THREE.MeshStandardMaterial({ color: '#ffffff', map: hairTexture(cc), roughness: 0.55, side: THREE.DoubleSide })), tg, Math.cos(a) * r, -0.2, Math.sin(a) * r);
       m.rotation.z = Math.cos(a) * 0.06; m.rotation.x = Math.sin(a) * 0.06; m.scale.y = rand(0.88, 1.05);
     }
   }
@@ -280,6 +302,10 @@ class Horse {
     const hg = this.halterG = new THREE.Group(); H.add(hg);
     ring(0.64, hm, hg, 0.028, 0.01);
     ring(0.035, hm, hg, 0.022, 0.012, -Math.PI, Math.PI, 0.03);
+    ring(0.15, hm, hg, 0.016, 0.014, Math.PI * 0.52, Math.PI * 1.48, -0.06); // Kehlriemen
+    // Lammfell-Polster am Genick und Schnallen
+    { const fl = stdMat('#f3ede2', { roughness: 1 }); ring(0.035, fl, hg, 0.026, 0.02, -Math.PI * 0.35, Math.PI * 0.35, 0.03);
+      for (const sx of [1, -1]) { const q = this.headPt(0.06, sx * Math.PI * 0.62, 0.02, new THREE.Vector3()); const bk = mesh(new THREE.TorusGeometry(0.013, 0.004, 4, 8), brass, hg, q.x, q.y, q.z, false); bk.rotation.y = Math.PI / 2; bk.scale.y = 1.5; } }
     for (const sx of [1, -1]) {
       const a = this.headPt(0.045, sx * Math.PI / 2, 0.012, new THREE.Vector3()), b = this.headPt(0.64, sx * Math.PI * 0.55, 0.012, new THREE.Vector3());
       strap(a, b, hm, hg, 0.032, 0.012);
@@ -304,7 +330,8 @@ class Horse {
     }
     this.bitL = new THREE.Object3D(); this.bitL.position.set(bitX + 0.012, bitY - 0.02, bitS.z); H.add(this.bitL);
     this.bitR = new THREE.Object3D(); this.bitR.position.set(-bitX - 0.012, bitY - 0.02, bitS.z); H.add(this.bitR);
-    this.reins = [0, 1].map(() => mesh(new THREE.BoxGeometry(0.03, 0.008, 1), bm, B, 0, 0, 0, false));
+    // Zügel: weiche, flache Lederriemen, die durchhängen (Geometrie wird jedes Bild neu gebogen)
+    this.reins = [0, 1].map(() => { const m = mesh(flexStrap(18), bm, B, 0, 0, 0, false); m.frustumCulled = false; return m; });
     // Schabracke (Satteldecke) – liegt auf dem Rücken und fällt an den Seiten herunter
     const pm = stdMat(T.pad, { roughness: 0.95, side: THREE.DoubleSide }); const trimM = stdMat('#ffffff', { roughness: 0.7 });
     const pg = this.padG = new THREE.Group(); B.add(pg);
@@ -313,13 +340,16 @@ class Horse {
     // weiße Kordel am Rand
     for (const sx of [1, -1]) this.sheet(-0.12, 0.5, (t, u) => { const e = 1.72 - 0.22 * Math.pow(Math.abs(u * 2 - 1), 4); return sx > 0 ? [e - 0.05, e] : [-e, -e + 0.05]; }, () => 0.02, 14, 2, trimM, pg);
     // Sattel
-    const sm = stdMat(T.saddle, { roughness: 0.38, metalness: 0.05 }); const smD = stdMat(shade(T.saddle, -0.14), { roughness: 0.45 });
+    const sm = new THREE.MeshPhysicalMaterial({ color: T.saddle, roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.4, side: THREE.DoubleSide }); const smD = stdMat(shade(T.saddle, -0.14), { roughness: 0.45, side: THREE.DoubleSide }); const smF = new THREE.MeshPhysicalMaterial({ color: shade(T.saddle, -0.05), roughness: 0.5, clearcoat: 0.25, clearcoatRoughness: 0.5, side: THREE.DoubleSide });
     const sg = this.saddleG = new THREE.Group(); B.add(sg);
     // Sitzfläche mit Vorderzwiesel und hinterem Efter
     this.sheet(-0.05, 0.42, () => [-0.62, 0.62], (t, ph, u, w) => 0.035 + 0.13 * gss(u, 0.0, 0.12) + 0.07 * gss(u, 1.0, 0.1) + 0.02 * (1 - Math.cos(ph * 2.5)) * 0.3, 16, 16, sm, sg);
     // Sattelblätter
     for (const sx of [1, -1]) {
-      this.sheet(0.06, 0.46, (t, u) => { const lo = 2.15 - 0.25 * Math.pow(Math.abs(u * 2 - 1.15), 2); return sx > 0 ? [0.5, lo] : [-lo, -0.5]; }, () => 0.04, 12, 14, smD, sg);
+      // Sattelblatt: unten abgerundet, vorne etwas länger (wie bei einem echten Springsattel)
+      this.sheet(0.04, 0.47, (t, u) => { const lo = 1.38 + 0.42 * Math.pow(Math.sin(Math.PI * clamp(u * 1.05, 0, 1)), 0.45) + 0.08 * u; return sx > 0 ? [0.5, lo] : [-lo, -0.5]; }, (t, ph, u) => 0.04 + 0.006 * Math.sin(u * Math.PI), 14, 14, smF, sg);
+      // Steppnaht-Rand
+      this.sheet(0.04, 0.47, (t, u) => { const lo = 1.38 + 0.42 * Math.pow(Math.sin(Math.PI * clamp(u * 1.05, 0, 1)), 0.45) + 0.08 * u; return sx > 0 ? [lo - 0.04, lo] : [-lo, -lo + 0.04]; }, () => 0.047, 14, 1, smD, sg);
       // Pausche (Kniepolster)
       this.sheet(0.36, 0.46, () => sx > 0 ? [0.7, 1.75] : [-1.75, -0.7], (t, ph, u) => 0.05 + 0.025 * Math.sin(u * Math.PI), 6, 10, sm, sg);
       // Steigbügelriemen und Steigbügel
@@ -397,12 +427,14 @@ class Horse {
     this.group.updateMatrixWorld(true);
     const hands = this.riderHands || _v3.set(0, this.backY + 0.12, 0.55);
     const handW = this.body.localToWorld(_v2.copy(hands));
+    const ridden = !!this.riderHands, B = this.body;
     [this.bitL, this.bitR].forEach((bit, i) => {
-      const a = bit.getWorldPosition(_v1); const r = this.reins[i];
-      const off = new THREE.Vector3(i ? -0.08 : 0.08, 0, 0).applyQuaternion(this.group.quaternion).multiplyScalar(this.S);
-      const b = handW.clone().add(off);
-      const mid = a.clone().add(b).multiplyScalar(0.5); const d = a.distanceTo(b);
-      r.position.copy(this.body.worldToLocal(mid.clone())); r.lookAt(b); r.scale.set(1, 1, d / this.S);
+      const sx = i ? -1 : 1, a = B.worldToLocal(bit.getWorldPosition(_v1).clone());
+      const b = B.worldToLocal(handW.clone()); b.x += sx * (ridden ? 0.07 : 0.05); if (!ridden) b.y += 0.02;
+      const d = a.distanceTo(b), len = ridden ? d * 1.06 : d * 1.07, sag = Math.sqrt(3 * d * Math.max(0, len - d) / 8);
+      const pts = this._rp || (this._rp = Array.from({ length: 19 }, () => new THREE.Vector3()));
+      for (let k = 0; k <= 18; k++) { const u = k / 18, w = 4 * u * (1 - u); pts[k].copy(a).lerp(b, u); pts[k].y -= sag * w; pts[k].x += sx * (ridden ? 0.02 : 0.2 * Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.15)), 0.6)) * (ridden ? w : 1); }
+      bendStrap(this.reins[i].geometry, pts, 0.022, 0.006);
     });
   }
   dispose() { if (this.group.parent) this.group.parent.remove(this.group); disposeTree(this.group); }
@@ -414,7 +446,8 @@ function hairTexture(col) {
   const k = 'h' + col; if (_texCache[k]) return _texCache[k];
   const c = mkCanvas(128, 256), x = c.getContext('2d'); x.fillStyle = col; x.fillRect(0, 0, 128, 256);
   const r = seeded(hashStr(col));
-  for (let i = 0; i < 520; i++) { const l = r() < 0.5; x.strokeStyle = l ? `rgba(255,255,255,${0.05 + r() * 0.16})` : `rgba(0,0,0,${0.06 + r() * 0.2})`; x.lineWidth = 0.6 + r() * 1.4; const sx = r() * 128; x.beginPath(); x.moveTo(sx, -5); x.bezierCurveTo(sx + (r() - 0.5) * 14, 80, sx + (r() - 0.5) * 14, 170, sx + (r() - 0.5) * 10, 262); x.stroke(); }
+  // feine, fast gerade Haarsträhnen mit wenig Kontrast (sonst wirkt es zickzackig)
+  for (let i = 0; i < 900; i++) { const l = r() < 0.5; x.strokeStyle = l ? `rgba(255,255,255,${0.03 + r() * 0.07})` : `rgba(0,0,0,${0.04 + r() * 0.08})`; x.lineWidth = 0.5 + r() * 0.9; const sx = r() * 128, w = (r() - 0.5) * 4; x.beginPath(); x.moveTo(sx, -5); x.bezierCurveTo(sx + w, 80, sx + w, 170, sx + w * 0.5, 262); x.stroke(); }
   const g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, 'rgba(255,255,255,0.12)'); g.addColorStop(0.35, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,0.12)'); x.fillStyle = g; x.fillRect(0, 0, 128, 256);
   const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.wrapS = t.wrapT = THREE.RepeatWrapping; return (_texCache[k] = t);
 }
@@ -664,11 +697,37 @@ class Person {
     this.faceMat = fm; this.faceOpen = fm.map; this.faceClosed = faceTexture(L, true); this.blinkLids = [];
     this.buildHair(head, hair);
   }
+  // Hülle für lange, glatt herabfallende Haare (Kopfform oben, unten flach über dem Rücken)
+  static hangGeo(len, top) {
+    const NU = 28, NV = 26, pos = [], uv = [], idx = []; const lerp3 = (a, b, t) => a + (b - a) * t;
+    for (let j = 0; j <= NV; j++) {
+      const v = j / NV, y = lerp3(top, -len, v);
+      const t = smooth01((-0.1 - y) / 0.12); // 0 = am Kopf, 1 = über dem Rücken
+      let rx = lerp3(0.106, 0.135, t), rz = lerp3(0.121, 0.058, t), cz = lerp3(-0.006, -0.071, t), th = lerp3(0.56, 0.5, t) * Math.PI;
+      if (y > 0) { const f = Math.sqrt(Math.max(0.05, 1 - (y / 0.13) ** 2)); rx *= f; rz *= f; }
+      for (let i = 0; i <= NU; i++) {
+        const u = i / NU, a = (u - 0.5) * 2 * th; let yy = y;
+        if (j === NV) yy += 0.035 * Math.cos(a * 0.9); // runde Spitzen
+        const wav = 0.0025 * Math.sin(u * 40 + v * 3); // leichte Strähnen-Struktur
+        pos.push(Math.sin(a) * (rx + wav), yy, cz - Math.cos(a) * (rz + wav)); uv.push(u * 2, 1 - v);
+        if (i < NU && j < NV) { const q = j * (NU + 1) + i; idx.push(q, q + NU + 1, q + 1, q + 1, q + NU + 1, q + NU + 2); }
+      }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
+  }
+  static lockGeo(len, sx) {
+    // breite, leicht gewölbte Strähne: vom Ohr über die Schulter nach vorne
+    const NV = 14, NU = 4, pos = [], uv = [], idx = [];
+    for (let j = 0; j <= NV; j++) { const v = j / NV, y = 0.03 - v * len, t = smooth01((-0.12 - y) / 0.1);
+      const w = 0.06 * (1 - v * 0.45) * (j === NV ? 0.5 : 1), cx = sx * (0.098 + t * 0.03), cz = 0.0 + t * 0.075 + (1 - t) * 0.01;
+      for (let i = 0; i <= NU; i++) { const u = i / NU - 0.5; pos.push(cx + sx * Math.abs(u) * -0.008, y, cz + u * w); uv.push(0.3 + u * 0.3, 1 - v); if (i < NU && j < NV) { const q = j * (NU + 1) + i; idx.push(q, q + NU + 1, q + 1, q + 1, q + NU + 1, q + NU + 2); } } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
+  }
   buildHair(head, hair) {
     const L = this.look, st = L.hairStyle;
     const lathe = (pts, seg = 18, ps = 0, pl = Math.PI * 2) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg, ps, pl);
     // Haarkappe: eng am Kopf, mit natürlichem Haaransatz (vorne Stirn, seitlich über den Ohren, hinten Nacken)
-    const short = st === 'kurz' || st === 'jungs', tied = st === 'zopf' || st === 'dutt' || st === 'zoepfe';
+    const short = st === 'kurz' || st === 'jungs', tied = st === 'zopf' || st === 'dutt' || st === 'zoepfe' || st === 'franz' || st === 'boxer' || st === 'kranz';
     const cap = new THREE.SphereGeometry(0.1, 56, 36); const cp = cap.attributes.position;
     for (let i = 0; i < cp.count; i++) { let x = cp.getX(i) * FACE_SX * 1.1, y = cp.getY(i) * FACE_SY * 1.06, z = cp.getZ(i) * FACE_SZ * 1.09; const an = Math.abs(Math.atan2(x, z));
       let y0; if (an < 0.85) y0 = 0.047 - 0.004 * (an / 0.85) ** 2 + (L.male ? 0.004 : 0);
@@ -681,11 +740,13 @@ class Person {
       if (!tied) {
       const fr = new THREE.SphereGeometry(0.121, 30, 10, Math.PI * 0.19, Math.PI * 0.62, Math.PI * 0.2, Math.PI * 0.2); const fp = fr.attributes.position;
       for (let i = 0; i < fp.count; i++) { const x = fp.getX(i), y = fp.getY(i), z = fp.getZ(i); const sweep = (x + 0.05) / 0.12; fp.setXYZ(i, x * FACE_SX * 1.08, y * FACE_SY + 0.012 - clamp(sweep, 0, 1) * 0.022 * (z > 0.06 ? 1 : 0), z * FACE_SZ * 1.1 + 0.004); }
-      fr.computeVertexNormals(); const f = mesh(fr, hair, head, 0, 0.004, 0); f.rotation.y = 0.15; }
+      fr.computeVertexNormals(); const f = mesh(fr, hair, head, 0, 0.002, -0.002); f.rotation.y = 0.08; f.scale.setScalar(0.985); }
       const len = st === 'lang' ? 0.36 : st === 'offen' ? 0.28 : 0.06;
       if (len > 0.1) { // lange offene Haare fallen über Rücken und Schultern
-        const back = mesh(lathe([[0.04, -len], [0.1, -len + 0.03], [0.128, -len * 0.55], [0.13, -0.08], [0.124, 0.0], [0.118, 0.05]], 36, Math.PI * 0.4, Math.PI * 1.2), hair, head, 0, -0.005, -0.012); back.scale.set(FACE_SX * 1.12, 1, FACE_SZ * 1.05);
-        for (const sx of [1, -1]) { const lock = mesh(lathe([[0.004, -len * 0.75], [0.018, -len * 0.6], [0.026, -0.15], [0.026, -0.02], [0.02, 0.03]], 12), hair, head, sx * 0.098, -0.02, 0.025); lock.scale.z = 0.6; lock.rotation.z = sx * 0.05; }
+        const hm = this.hairSide || (this.hairSide = hair.clone()); hm.side = THREE.DoubleSide;
+        mesh(Person.hangGeo(len, 0.1), hm, head, 0, 0, 0);
+        // zwei weiche Strähnen vorne über den Schultern
+        for (const sx of [1, -1]) mesh(Person.lockGeo(len * 0.78, sx), hm, head, 0, 0, 0);
       }
     } else {
       const fr = mesh(new THREE.SphereGeometry(0.12, 24, 8, Math.PI * 0.25, Math.PI * 0.5, Math.PI * 0.18, Math.PI * 0.16), hair, head, 0, 0.006, 0.004); fr.scale.set(FACE_SX * 1.08, FACE_SY, FACE_SZ * 1.08);
@@ -694,6 +755,33 @@ class Person {
     const tie = L.tie || shade(L.hair, -0.4);
     if (st === 'zopf') { mesh(new THREE.SphereGeometry(0.042, 12, 10), hair, head, 0, 0.035, -0.112); strandTail(0.32, 0.038, head, 0, 0.03, -0.128, 0.32); for (let q = 0; q < 7; q++) strandTail(0.28 + q * 0.01, 0.014, head, Math.cos(q * 0.9) * 0.016, 0.028, -0.132 + Math.sin(q * 0.9) * 0.016, 0.32 + (q - 3) * 0.035, (q - 3) * 0.04); mesh(new THREE.TorusGeometry(0.02, 0.006, 6, 12), stdMat(tie), head, 0, 0.012, -0.138, false).rotation.x = 1.25; }
     if (st === 'zoepfe') for (const sx of [1, -1]) { const b = new THREE.Group(); b.position.set(sx * 0.088, -0.045, -0.055); b.rotation.set(0.12, 0, sx * 0.1); head.add(b); for (let q = 0; q < 8; q++) { const seg = mesh(new THREE.SphereGeometry(0.024 - q * 0.0012, 10, 8), hair, b, Math.sin(q * 1.7) * 0.006, -q * 0.03, 0); seg.scale.set(1, 1.35, 0.9); seg.rotation.z = (q % 2 ? 1 : -1) * 0.5; } mesh(new THREE.TorusGeometry(0.012, 0.005, 6, 10), stdMat(tie), b, 0, -0.24, 0, false).rotation.x = Math.PI / 2; strandTail(0.05, 0.016, b, 0, -0.245, 0); }
+    // Flechtfrisuren: ein Zopf aus abwechselnd schräg liegenden Haarsträngen entlang eines Weges
+    const braid = (pts, r0, r1, parent) => {
+      const curve = new THREE.CatmullRomCurve3(pts); const L = curve.getLength(), n = Math.max(6, Math.round(L / 0.022));
+      for (let q = 0; q <= n; q++) { const u = q / n, p = curve.getPointAt(u), tg = curve.getTangentAt(u), r = lerp(r0, r1, u);
+        const seg = mesh(new THREE.SphereGeometry(r, 10, 8), hair, parent, p.x, p.y, p.z); seg.scale.set(1.25, 1.55, 0.85);
+        seg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tg); seg.rotateZ((q % 2 ? 1 : -1) * 0.55); }
+      return curve;
+    };
+    // Punkt auf der Kopfoberfläche (Winkel ph: 0 = oben, + nach vorne, - nach hinten), seitlich um x verschoben
+    const onHead = (ph, x, out = 0.012) => { const k = Math.sqrt(Math.max(0.2, 1 - (x / 0.105) ** 2)); return new THREE.Vector3(x, 0.008 + (0.112 * k + out) * Math.cos(ph), -0.006 + (0.1 * k + out) * Math.sin(ph)); };
+    const tieAt = (p, r) => { const t = mesh(new THREE.TorusGeometry(r, 0.006, 6, 12), stdMat(tie), head, p.x, p.y, p.z); t.rotation.x = Math.PI / 2; };
+    if (st === 'franz' || st === 'boxer') {
+      const xs = st === 'franz' ? [0] : [-0.042, 0.042];
+      for (const x of xs) {
+        const w = []; for (let q = 0; q <= 8; q++) { const ph = lerp(0.62, -2.55, q / 8); w.push(onHead(ph, x * (1 + q * 0.06), 0.008 + q * 0.0012)); }
+        const end = w[w.length - 1]; const tl = st === 'franz' ? 0.24 : 0.2;
+        w.push(new THREE.Vector3(end.x * 1.4, end.y - tl * 0.5, end.z - 0.03), new THREE.Vector3(end.x * 1.6, end.y - tl, end.z - 0.02));
+        braid(w, st === 'franz' ? 0.017 : 0.0135, 0.011, head);
+        const tip = w[w.length - 1]; tieAt(new THREE.Vector3(tip.x, tip.y + 0.005, tip.z), 0.011);
+        strandTail(0.06, 0.013, head, tip.x, tip.y, tip.z);
+      }
+    }
+    if (st === 'kranz') {
+      // Flechtkranz: von der Stirn rund um den Kopf geflochten und oben festgesteckt
+      const w = []; for (let q = 0; q <= 24; q++) { const a = q / 24 * Math.PI * 2; const y = 0.064 + Math.cos(a) * 0.014; const ph = Math.acos(clamp((y - 0.008) / 0.112, -1, 1)), sn = Math.sin(ph); w.push(new THREE.Vector3(Math.sin(a) * (0.094 * sn + 0.011), y, -0.006 + Math.cos(a) * (0.1 * sn + 0.011))); }
+      braid(w, 0.014, 0.014, head);
+    }
     if (st === 'dutt') { const bun = mesh(new THREE.TorusGeometry(0.036, 0.024, 12, 20), hair, head, 0, 0.1, -0.088); bun.rotation.x = -0.9; mesh(new THREE.SphereGeometry(0.03, 12, 10), hair, head, 0, 0.1, -0.09); }
   }
   setHelmet(v) { this.helmet.visible = v; }

@@ -998,3 +998,18 @@ Game.checkPhase = function () {
 };
 const _dcPD = Game.dayComplete;
 Game.dayComplete = function () { const d = Heim.ownPD(); return _dcPD() && !(d && d.open); };
+
+// ---------------------------------------------------------------
+// 10) Leckerlis immer in der Hosentasche (jeden Tag wieder 8 Stück)
+// ---------------------------------------------------------------
+Heim.pocket = function () { const p = Game.p; if (!p) return 0; if (p.pocketDay !== p.day) { p.pocketDay = p.day; p.pocket = 8; } return p.pocket; };
+{ const _has = Game.has, _take = Game.take;
+  Game.has = id => id === 'leckerli' ? (Heim.pocket() > 0 || _has(id)) : _has(id);
+  Game.take = (id, n = 1) => {
+    if (id !== 'leckerli' || Heim.pocket() <= 0) return _take(id, n);
+    Game.p.pocket -= n; UI.toast(`🍬 Leckerli aus der Hosentasche – noch ${Game.p.pocket} übrig`, 1800);
+    // kurz ein Leckerli in der flachen Hand zeigen
+    const person = Game.player && Game.player.person; if (person && !person.handItem) { const tr = new THREE.Group(); for (let k = 0; k < 2; k++) mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.012, 10), stdMat('#b5793e', { roughness: 0.9 }), tr, k * 0.022 - 0.011, -0.27, 0.03, false);
+      person.setHand(tr); const old = person.anim; clearTimeout(Heim._trT); Heim._trT = setTimeout(() => { if (person.handItem === tr) person.setHand(null); }, 1600); }
+  };
+}

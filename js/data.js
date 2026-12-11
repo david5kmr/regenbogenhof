@@ -70,6 +70,7 @@ const DATA = {
   hairStyles: [
     { id: 'zopf', name: 'Pferdeschwanz' }, { id: 'zoepfe', name: 'Zwei Zöpfe' }, { id: 'lang', name: 'Lang & offen' },
     { id: 'dutt', name: 'Dutt' }, { id: 'kurz', name: 'Kurz' },
+    { id: 'franz', name: 'Französischer Zopf' }, { id: 'boxer', name: 'Zwei französische Zöpfe' }, { id: 'kranz', name: 'Flechtkranz' },
   ],
   food: [
     { id: 'heu', name: 'Heu', unit: 'Portionen', icon: '🌾', min: 1, max: 4, def: 2 },

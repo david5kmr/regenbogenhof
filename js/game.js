@@ -28,7 +28,11 @@ Game.init = function () {
   mesh(new THREE.ConeGeometry(0.45, 0.9, 16), am, ag, 0, 0, 0, false).rotation.x = Math.PI;
   const ring = mesh(new THREE.TorusGeometry(1.1, 0.07, 8, 32), new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: 0.8 }), ag, 0, -2.6, 0, false); ring.rotation.x = Math.PI / 2; Game.arrowRing = ring;
   // Strick
-  Game.rope = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: '#9b5cff', linewidth: 2 })); Game.rope.frustumCulled = false; s.add(Game.rope);
+  // Strick: ein richtiges, gedrehtes Seil (Schlauch), das durchhängt; das Ende hängt aus der Hand
+  { const c = mkCanvas(64, 16), x = c.getContext('2d'); x.fillStyle = '#ffffff'; x.fillRect(0, 0, 64, 16); x.strokeStyle = 'rgba(0,0,0,0.28)'; x.lineWidth = 3; for (let i = -16; i < 80; i += 8) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + 10, 16); x.stroke(); }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; Game.ropeTex = t; }
+  Game.rope = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: '#9b5cff', map: Game.ropeTex, roughness: 0.85 })); Game.rope.frustumCulled = false; Game.rope.castShadow = true; s.add(Game.rope);
+  Game.ropeClip = mesh(new THREE.TorusGeometry(0.022, 0.006, 6, 12), stdMat('#c9c9c9', { metalness: 0.85, roughness: 0.3 }), Game.rope, 0, 0, 0, false);
   Game.setupInput(); Game.drawMapBase();
   addEventListener('resize', () => { r.setSize(innerWidth, innerHeight); Game.camera.aspect = innerWidth / innerHeight; Game.camera.updateProjectionMatrix(); });
   Game.clock = new THREE.Clock(); Game.loop();
@@ -111,14 +115,35 @@ Game.updateScript = function (dt) {
   const hd = Math.atan2(dx, dz); h.heading += angDiff(h.heading, hd) * Math.min(1, dt * 6); const sp = 2.2; h.pos.x += dx / d * Math.min(d, sp * dt); h.pos.z += dz / d * Math.min(d, sp * dt); h.speed = sp; h.gait = 'schritt'; return true;
 };
 Game.startLead = function (h) { Game.crumbs = [{ x: h.pos.x, z: h.pos.z }, { x: Game.player.pos.x, z: Game.player.pos.z }]; };
+// Strick zeichnen: vom Halfter zur Hand durchhängend, das Ende baumelt aus der Hand
+Game.drawRope = function (a, b, ry, dt) {
+  const LEN = 2.5, d = a.distanceTo(b), slack = Math.max(0, LEN - d);
+  let sag = Math.sqrt(3 * Math.max(d, 0.3) * slack / 8); sag = Math.min(sag, Math.min(a.y, b.y) - 0.06);
+  Game._ropeSw = (Game._ropeSw || 0) + dt * 2.2; const sw = Math.sin(Game._ropeSw) * 0.03;
+  const pts = []; for (let i = 0; i <= 10; i++) { const u = i / 10; const p = a.clone().lerp(b, u); p.y -= 4 * sag * u * (1 - u); p.x += sw * u * (1 - u) * 4; pts.push(p); }
+  // übriges Ende: hängt aus der Faust nach unten
+  const fx = Math.sin(ry), fz = Math.cos(ry);
+  pts.push(new THREE.Vector3(b.x + fx * 0.04, b.y - 0.18, b.z + fz * 0.04), new THREE.Vector3(b.x + fx * 0.05 + sw, b.y - 0.42, b.z + fz * 0.05), new THREE.Vector3(b.x + fx * 0.03 + sw * 1.5, b.y - 0.6, b.z + fz * 0.03));
+  const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+  const old = Game.rope.geometry; Game.rope.geometry = new THREE.TubeGeometry(curve, 48, 0.011, 6, false); old.dispose();
+  Game.ropeTex.repeat.set(curve.getLength() / 0.035, 1);
+  Game.ropeClip.position.copy(a); Game.ropeClip.lookAt(b);
+};
 Game.leadUpdate = function (h, dt) {
   const pp = Game.player.pos, c = Game.crumbs; const last = c[c.length - 1];
   if (dist2(pp.x, pp.z, last.x, last.z) > 0.3) { c.push({ x: pp.x, z: pp.z }); if (c.length > 80) c.shift(); }
   let need = 2.3 * Math.max(0.8, h.S), acc = 0, tgt = c[0];
   for (let i = c.length - 1; i > 0; i--) { const seg = dist2(c[i].x, c[i].z, c[i - 1].x, c[i - 1].z); if (acc + seg >= need) { const t = (need - acc) / seg; tgt = { x: lerp(c[i].x, c[i - 1].x, t), z: lerp(c[i].z, c[i - 1].z, t) }; break; } acc += seg; tgt = c[i - 1]; }
   if (Game.grazeT > 0) { h.speed = 0; h.headTarget = 1; return; }
+  // Pferd geht NEBEN dir (rechts, Kopf auf Höhe deiner Schulter) – nur wo Platz ist, sonst hinter dir
+  let side = false;
+  { const back = c[Math.max(0, c.length - 4)], mvx = pp.x - back.x, mvz = pp.z - back.z, ml = Math.hypot(mvx, mvz);
+    if (ml > 0.6) { const fx = mvx / ml, fz = mvz / ml, rx = -fz, rz = fx, S = Math.max(0.8, h.S); const st = { x: pp.x + rx * 1.05 * S - fx * 0.55 * S, z: pp.z + rz * 1.05 * S - fz * 0.55 * S }; const probe = V(st.x, st.z), q = V(pp.x + rx * 0.6, pp.z + rz * 0.6); World.collide(probe, 0.55 * S); World.collide(q, 0.3);
+      if (dist2(probe.x, probe.z, st.x, st.z) < 0.04 && dist2(q.x, q.z, pp.x + rx * 0.6, pp.z + rz * 0.6) < 0.01) { tgt = st; side = true; Game._leadDir = { fx, fz }; } } }
   const dx = tgt.x - h.pos.x, dz = tgt.z - h.pos.z, d = Math.hypot(dx, dz);
-  if (d > 0.15) { const sp = Math.min(6, d * 2.4); h.pos.x += dx / d * Math.min(d, sp * dt); h.pos.z += dz / d * Math.min(d, sp * dt); h.heading += angDiff(h.heading, Math.atan2(dx, dz)) * Math.min(1, dt * 5); h.speed = sp; h.gait = sp > 3 ? 'trab' : 'schritt'; }
+  if (side && d < 0.15 && Game._leadDir) { h.heading += angDiff(h.heading, Math.atan2(Game._leadDir.fx, Game._leadDir.fz)) * Math.min(1, dt * 4); }
+  if (d > 0.15) { const sp = Math.min(6, d * 2.4); h.pos.x += dx / d * Math.min(d, sp * dt); h.pos.z += dz / d * Math.min(d, sp * dt);
+    const hd = side && Game._leadDir ? Math.atan2(Game._leadDir.fx * 2 + dx / d, Game._leadDir.fz * 2 + dz / d) : Math.atan2(dx, dz); h.heading += angDiff(h.heading, hd) * Math.min(1, dt * 5); h.speed = sp; h.gait = sp > 3 ? 'trab' : 'schritt'; }
   else h.speed = 0;
   h.headTarget = 0;
 };
@@ -949,7 +974,7 @@ Game.loop = function () {
   // Strick
   const lh = hs.where === 'led' || hs.where === 'lead-in' || hs.where === 'lead-out' ? h : Game.leadingExtra ? Game.leadingExtra.horse : null;
   Game.rope.visible = !!lh && pl.mode !== 'ride';
-  if (Game.rope.visible) { const a = (lh.gear.halter ? lh.leadPoint : lh.bitL).getWorldPosition(_v1), b = person.handR.getWorldPosition(_v2); const m = a.clone().add(b).multiplyScalar(0.5); m.y -= 0.35; Game.rope.geometry.setFromPoints([a.clone(), m, b.clone()]); }
+  if (Game.rope.visible) Game.drawRope((lh.gear.halter ? lh.leadPoint : lh.bitL).getWorldPosition(_v1).clone(), person.handR.getWorldPosition(_v2).clone(), person.group.rotation.y, dt);
   // Welt, NPC, Wetter
   const focus = pl.mode === 'ride' ? h.pos : pl.pos;
   const jumpsUp = Game.p.d.signed.includes('springstunde') || Game.p.d.signed.includes('springen') || Game.p.d.signed.includes('leiten_spring') || Game.p.d.signed.includes('springturnier');
