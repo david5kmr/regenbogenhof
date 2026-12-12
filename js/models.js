@@ -61,6 +61,16 @@ function bendStrap(g, pts, w, th) {
   }
   p.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere();
 }
+// Huf: vorne schräge Zehenwand, hinten niedrigere Trachten, Hornrillen
+function hoofGeo() {
+  if (hoofGeo.g) return hoofGeo.g;
+  const g = new THREE.CylinderGeometry(0.06, 0.084, 0.11, 22, 3); const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const top = (y + 0.055) / 0.11;
+    if (z < 0) y -= 0.04 * top * Math.min(1, -z / 0.06); // Trachten hinten niedriger
+    z += 0.012 * (1 - top) * (z > 0 ? 1 : 0.3); // Zehe vorne etwas nach vorne gezogen
+    x *= z < -0.03 ? 0.93 : 1; p.setXYZ(i, x, y, z); }
+  g.computeVertexNormals(); return (hoofGeo.g = g);
+}
 class Horse {
   constructor(look, tack) {
     (Horse.all || (Horse.all = [])).push(this);
@@ -122,7 +132,8 @@ class Horse {
     const isBay = L.color === '#6b3d1e' || L.color === '#3e2414' || L.color === '#8a4b22';
     const pointM = stdMat(isBay ? '#1d1b20' : shade(L.color, -0.1), { roughness: 0.5 });
     const white = stdMat('#f7f4ee', { roughness: 0.6 });
-    const hoofM = new THREE.MeshPhysicalMaterial({ color: '#3a3330', roughness: 0.4, clearcoat: 0.3, clearcoatRoughness: 0.5 }), hoofLight = new THREE.MeshPhysicalMaterial({ color: '#9a8a74', roughness: 0.45, clearcoat: 0.3, clearcoatRoughness: 0.5 });
+    const hornTex = Horse.hornTex || (Horse.hornTex = (() => { const c = mkCanvas(128, 64), x = c.getContext('2d'); x.fillStyle = '#ffffff'; x.fillRect(0, 0, 128, 64); for (let i = 0; i < 70; i++) { x.strokeStyle = `rgba(0,0,0,${0.05 + Math.random() * 0.12})`; x.lineWidth = 0.5 + Math.random(); const sx = Math.random() * 128; x.beginPath(); x.moveTo(sx, 0); x.lineTo(sx + 1, 64); x.stroke(); } for (let j = 0; j < 5; j++) { x.fillStyle = 'rgba(0,0,0,0.05)'; x.fillRect(0, 8 + j * 11, 128, 2); } const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t; })());
+    const hoofM = new THREE.MeshPhysicalMaterial({ color: '#4a403a', map: hornTex, roughness: 0.45, clearcoat: 0.3, clearcoatRoughness: 0.5 }), hoofLight = new THREE.MeshPhysicalMaterial({ color: '#b3a084', map: hornTex, roughness: 0.5, clearcoat: 0.3, clearcoatRoughness: 0.5 });
     const B = this.body;
     const legH = 1.12 * legF; const bodyY = legH + 0.3; this.legH = legH; this.bodyY = bodyY; this.bF = bF; this.LZ = 1.1;
     this.backY = bodyY + this.torsoA(0.2);
@@ -222,13 +233,17 @@ class Horse {
       // Röhrbein, Fesselgelenk, Fessel
       mesh(lathe([[0.056, -l + 0.12], [0.052, -l * 0.55], [0.058, -0.05], [0.064, 0.02]]), lm, knee);
       if (sockH) { /* Beine dunkel, oben weich in Fellfarbe */ mesh(lathe([[0.058, -0.06], [0.064, 0.04]]), coat, knee); }
-      const fet = mesh(new THREE.SphereGeometry(0.068, 14, 10), lm, knee, 0, -l + 0.11, -0.012); fet.scale.set(0.9, 1, 1.1);
+      const fet = mesh(new THREE.SphereGeometry(0.066, 14, 10), lm, knee, 0, -l + 0.115, -0.014); fet.scale.set(0.88, 1.35, 1.08);
       const past = mesh(new THREE.CylinderGeometry(0.048, 0.055, 0.12, 10), lm, knee, 0, -l + 0.04, 0.025); past.rotation.x = -0.35;
-      const hoof = mesh(new THREE.CylinderGeometry(0.062, 0.084, 0.11, 18), socks ? hoofLight : hoofM, knee, 0, -l - 0.05, 0.035); hoof.rotation.x = -0.12;
+      const hoof = mesh(hoofGeo(), socks ? hoofLight : hoofM, knee, 0, -l - 0.05, 0.035); hoof.rotation.x = -0.12;
+      // Hufeisen mit Nägeln (offen zu den Trachten hin)
+      { const shoe = mesh(new THREE.TorusGeometry(0.066, 0.011, 6, 22, Math.PI * 1.45), stdMat('#8d9096', { metalness: 0.85, roughness: 0.35 }), hoof, 0, -0.053, 0.004, false); shoe.rotation.set(Math.PI / 2, 0, Math.PI * 0.275 + Math.PI); shoe.scale.set(1, 1.08, 0.5);
+        for (let k = 0; k < 6; k++) { const a = Math.PI * (0.18 + k * 0.13) * (k < 3 ? 1 : -1) + (k < 3 ? 0 : Math.PI * 0.0); const ang = k < 3 ? Math.PI / 2 - Math.PI * (0.15 + k * 0.17) : Math.PI / 2 + Math.PI * (0.15 + (k - 3) * 0.17); mesh(new THREE.SphereGeometry(0.004, 4, 3), stdMat('#c8c8cc', { metalness: 0.9, roughness: 0.3 }), hoof, Math.cos(ang) * 0.066, -0.059, Math.sin(ang) * 0.071, false); } }
       // Hufsohle mit Strahl (sieht man, wenn der Huf hochgehoben wird)
       { const sole = mesh(new THREE.CircleGeometry(0.074, 18), stdMat('#6e675c', { roughness: 1 }), hoof, 0, -0.0505, 0, false); sole.rotation.x = Math.PI / 2;
         const frog = mesh(new THREE.ConeGeometry(0.03, 0.08, 3), stdMat('#3d342b', { roughness: 1 }), hoof, 0, -0.051, -0.01, false); frog.rotation.x = -Math.PI / 2; frog.scale.set(1, 1, 0.08); }
-      mesh(new THREE.TorusGeometry(0.06, 0.008, 4, 14), stdMat(shade(L.color, -0.25)), knee, 0, -l - 0.002, 0.03, false).rotation.x = Math.PI / 2;
+      // Kronrand: weicher Übergang von der Fessel in den Huf
+      { const cr = mesh(lathe([[0.064, -0.012], [0.066, 0.0], [0.058, 0.03], [0.05, 0.06]]), lm, knee, 0, -l - 0.005, 0.03); cr.rotation.x = -0.12; }
       if (br.feather) { const f = mesh(new THREE.ConeGeometry(0.12, 0.26, 12, 1, true), featherM, knee, 0, -l + 0.06, 0.01); f.material.side = THREE.DoubleSide; }
       this.legs.push({ hip, knee, front, hoof });
     }
@@ -256,6 +271,10 @@ class Horse {
           const be = -0.18 + k * 0.17 + rand(-0.06, 0.06), cb = Math.cos(be), sb = Math.sin(be);
           m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-cb, 0, -sb), new THREE.Vector3(-sb, 0, cb)));
         }
+        // kurze Haare, die auf die andere Halsseite fallen (sonst sieht der Mähnenkamm von dort kahl aus)
+        { const len = 0.1 * rand(0.8, 1.2), wid = nl / n * 2.1; const shape = new THREE.PlaneGeometry(wid, len, 1, 2); shape.translate(0, -len / 2, 0); shape.computeVertexNormals();
+          const m = mesh(shape, matOf(cols[i]), g, -0.012, y, cz - 0.012); const be = -0.25 + rand(-0.06, 0.06), cb = Math.cos(be), sb = Math.sin(be);
+          m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(cb, 0, -sb), new THREE.Vector3(-sb, 0, -cb))); }
       }
     }
     if (L.manePattern !== 'geflochten') for (let i = 0; i < n; i++) { const h0 = 0.02 + i / n * 0.94, h1 = h0 + 0.94 / n + 0.01; const a = new THREE.Vector3(0.01, h0 * nl, this.crestZ(h0) - 0.008), b = new THREE.Vector3(0.01, h1 * nl, this.crestZ(h1) - 0.008); const seg = mesh(new THREE.CylinderGeometry(0.03, 0.03, a.distanceTo(b) + 0.01, 8), matOf(cols[i]), g, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); seg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()); seg.scale.x = 0.8; }
@@ -320,6 +339,8 @@ class Horse {
     ring(0.56, bm, bg, 0.026, 0.012);
     ring(0.05, bm, bg, 0.02, 0.014, -Math.PI * 0.6, Math.PI * 0.6, 0.0);
     ring(0.12, stdMat(T.pad, { roughness: 0.4, metalness: 0.2 }), bg, 0.016, 0.016, -Math.PI * 0.48, Math.PI * 0.48, -0.02);
+    ring(0.16, bm, bg, 0.013, 0.017, Math.PI * 0.52, Math.PI * 1.48, -0.06); // Kehlriemen
+    for (const sx of [1, -1]) { const q = this.headPt(0.2, sx * Math.PI * 0.5, 0.02, new THREE.Vector3()); const bk = mesh(new THREE.BoxGeometry(0.008, 0.03, 0.026), metal, bg, q.x, q.y, q.z, false); }
     const bitU = 0.86, bitS = this.headSec(bitU);
     const bitY = bitS.yc - bitS.b * 0.62, bitX = bitS.w * 0.98;
     const bit = mesh(new THREE.CylinderGeometry(0.008, 0.008, bitX * 2 + 0.02, 6), metal, bg, 0, bitY, bitS.z, false); bit.rotation.z = Math.PI / 2;
@@ -331,7 +352,7 @@ class Horse {
     this.bitL = new THREE.Object3D(); this.bitL.position.set(bitX + 0.012, bitY - 0.02, bitS.z); H.add(this.bitL);
     this.bitR = new THREE.Object3D(); this.bitR.position.set(-bitX - 0.012, bitY - 0.02, bitS.z); H.add(this.bitR);
     // Zügel: weiche, flache Lederriemen, die durchhängen (Geometrie wird jedes Bild neu gebogen)
-    this.reins = [0, 1].map(() => { const m = mesh(flexStrap(18), bm, B, 0, 0, 0, false); m.frustumCulled = false; return m; });
+    this.reins = [0].map(() => { const m = mesh(flexStrap(60), bm, B, 0, 0, 0, false); m.frustumCulled = false; return m; });
     // Schabracke (Satteldecke) – liegt auf dem Rücken und fällt an den Seiten herunter
     const pm = stdMat(T.pad, { roughness: 0.95, side: THREE.DoubleSide }); const trimM = stdMat('#ffffff', { roughness: 0.7 });
     const pg = this.padG = new THREE.Group(); B.add(pg);
@@ -359,6 +380,9 @@ class Horse {
       const st = new THREE.Group(); st.position.set(bottom.x, sy, bottom.z); sg.add(st);
       const bow = mesh(new THREE.TorusGeometry(0.07, 0.009, 6, 18, Math.PI), metal, st, 0, 0, 0, false); bow.rotation.y = Math.PI / 2;
       mesh(new THREE.BoxGeometry(0.06, 0.012, 0.13), metal, st, 0, 0, 0, false);
+      mesh(new THREE.BoxGeometry(0.052, 0.01, 0.11), stdMat('#2a2a2e', { roughness: 0.9 }), st, 0, 0.009, 0, false); // Gummi-Trittfläche
+      // D-Ring vorne am Sattel
+      { const dp = this.torsoPt(0.46, sx * 0.55, 0.06, new THREE.Vector3()); const dr = mesh(new THREE.TorusGeometry(0.018, 0.004, 4, 10, Math.PI), metal, sg, dp.x, dp.y, dp.z, false); dr.rotation.y = Math.PI / 2; }
     }
     // Sattelgurt unter dem Bauch
     this.sheet(0.34, 0.41, () => [-Math.PI, Math.PI], (t, ph) => Math.abs(ph) > 1.6 ? 0.016 : -0.02, 2, 30, smD, sg);
@@ -424,18 +448,30 @@ class Horse {
     if (this.gear.bridle) this.updateReins();
   }
   updateReins() {
+    // EIN durchgehender Zügel: vom linken Gebissring über die Hände (oder über den Hals) zum rechten Gebissring
     this.group.updateMatrixWorld(true);
-    const hands = this.riderHands || _v3.set(0, this.backY + 0.12, 0.55);
-    const handW = this.body.localToWorld(_v2.copy(hands));
-    const ridden = !!this.riderHands, B = this.body;
-    [this.bitL, this.bitR].forEach((bit, i) => {
-      const sx = i ? -1 : 1, a = B.worldToLocal(bit.getWorldPosition(_v1).clone());
-      const b = B.worldToLocal(handW.clone()); b.x += sx * (ridden ? 0.07 : 0.05); if (!ridden) b.y += 0.02;
-      const d = a.distanceTo(b), len = ridden ? d * 1.06 : d * 1.07, sag = Math.sqrt(3 * d * Math.max(0, len - d) / 8);
-      const pts = this._rp || (this._rp = Array.from({ length: 19 }, () => new THREE.Vector3()));
-      for (let k = 0; k <= 18; k++) { const u = k / 18, w = 4 * u * (1 - u); pts[k].copy(a).lerp(b, u); pts[k].y -= sag * w; pts[k].x += sx * (ridden ? 0.02 : 0.2 * Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.15)), 0.6)) * (ridden ? w : 1); }
-      bendStrap(this.reins[i].geometry, pts, 0.022, 0.006);
-    });
+    const B = this.body, ridden = !!this.riderHands, R = this.rider;
+    const bl = B.worldToLocal(this.bitL.getWorldPosition(new THREE.Vector3())), br = B.worldToLocal(this.bitR.getWorldPosition(new THREE.Vector3()));
+    const pts = this._rp || (this._rp = Array.from({ length: 61 }, () => new THREE.Vector3()));
+    const seg = (from, to, i0, n, sagF, bulge) => { const d = from.distanceTo(to), sag = Math.sqrt(3 * d * Math.max(0, sagF * d - d) / 8);
+      for (let k = 0; k <= n; k++) { const u = k / n, w = 4 * u * (1 - u); const p = pts[i0 + k].copy(from).lerp(to, u); p.y -= sag * w; if (bulge) p.x += bulge(u); } };
+    if (ridden) {
+      let hl, hr;
+      if (R && R.arms && R.arms[0].hand && R.group.parent) { hl = B.worldToLocal(R.arms[0].hand.getWorldPosition(new THREE.Vector3())); hr = B.worldToLocal(R.handR.getWorldPosition(new THREE.Vector3())); }
+      else { hl = this.riderHands.clone().add(new THREE.Vector3(0.07, 0, 0)); hr = this.riderHands.clone().add(new THREE.Vector3(-0.07, 0, 0)); }
+      seg(bl, hl, 0, 20, 1.04, u => 0.02 * Math.sin(Math.PI * u));
+      // das Zügelende hängt zwischen den Händen nach unten
+      const mid = hl.clone().lerp(hr, 0.5); for (let k = 0; k <= 20; k++) { const u = k / 20; const p = pts[20 + k].copy(hl).lerp(hr, u); p.y -= 0.2 * Math.sin(Math.PI * u); p.z -= 0.05 * Math.sin(Math.PI * u); }
+      seg(hr, br, 40, 20, 1.04, u => -0.02 * Math.sin(Math.PI * u));
+    } else {
+      // nicht geritten: der Zügel liegt über dem Hals, vor dem Widerrist
+      const W = new THREE.Vector3(0, this.backY + 0.1, 0.62);
+      const wl = W.clone().add(new THREE.Vector3(0.05, 0, 0)), wr = W.clone().add(new THREE.Vector3(-0.05, 0, 0));
+      seg(bl, wl, 0, 28, 1.07, u => 0.2 * Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.15)), 0.6));
+      for (let k = 0; k <= 4; k++) { const u = k / 4; pts[28 + k].copy(wl).lerp(wr, u); pts[28 + k].y += 0.03 * Math.sin(Math.PI * u); }
+      seg(wr, br, 32, 28, 1.07, u => -0.2 * Math.pow(Math.sin(Math.PI * Math.min(1, (1 - u) * 1.15)), 0.6));
+    }
+    bendStrap(this.reins[0].geometry, pts, 0.022, 0.006);
   }
   dispose() { if (this.group.parent) this.group.parent.remove(this.group); disposeTree(this.group); }
 }
@@ -811,6 +847,9 @@ class Person {
       this.walkPhase += dt * (2 + this.speed * 2.2); const s = Math.sin(this.walkPhase), amp = 0.5;
       t.lh = [s * amp, -s * amp]; t.kn = [Math.max(0, -Math.cos(this.walkPhase)) * amp * 1.4, Math.max(0, Math.cos(this.walkPhase)) * amp * 1.4]; t.sh = [-s * 0.4, -0.5]; t.el = [-0.3, -0.4];
     }
+    // Hocken (beim Hufe auskratzen / Beine putzen) und Arm zum Pferd ausstrecken
+    if (this.crouch > 0.01) { const c = this.crouch; for (let i = 0; i < 2; i++) { t.lh[i] = lerp(t.lh[i], i ? -1.25 : -1.1, c); t.kn[i] = lerp(t.kn[i], i ? 2.05 : 1.9, c); } }
+    if (this.reachAng != null) { const rb = a === 'rub'; t.sh = [-this.reachAng * 0.85, -this.reachAng + (rb ? Math.sin(this.t * 9) * 0.16 : 0)]; t.shz = [0.12, -0.08 + (rb ? Math.cos(this.t * 9) * 0.12 : 0)]; t.el = [-0.3, -0.25]; }
     for (let i = 0; i < 2; i++) {
       L[i].hip.rotation.x += (t.lh[i] - L[i].hip.rotation.x) * k; L[i].hip.rotation.z += (t.lz[i] - L[i].hip.rotation.z) * k;
       L[i].knee.rotation.x += (t.kn[i] - L[i].knee.rotation.x) * k;

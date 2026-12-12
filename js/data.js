@@ -96,8 +96,8 @@ const DATA = {
   tools: [
     { id: 'hufkratzer', name: 'Hufkratzer', icon: '🪝', spot: 'hoof', color: '#ff5fa2', hint: 'Kratz den Dreck aus den Hufen!' },
     { id: 'striegel', name: 'Striegel', icon: '⭕', spot: 'mud', color: '#ff8c2a', hint: 'Mach mit dem Striegel KREISE auf dem Fell! 🔄' },
-    { id: 'kardaetsche', name: 'Kardätsche', icon: '🪮', spot: 'dust', color: '#2f7dff', hint: 'Bürste den Staub in Fellrichtung weg!' },
-    { id: 'wurzel', name: 'Wurzelbürste', icon: '🧹', spot: 'legmud', color: '#3cb84a', hint: 'Schrubb den Matsch von den Beinen!' },
+    { id: 'kardaetsche', name: 'Kardätsche', icon: '🪮', spot: 'dust', color: '#2f7dff', hint: 'Bürste von VORNE nach HINTEN – in Fellrichtung zum Schweif! ➡️' },
+    { id: 'wurzel', name: 'Wurzelbürste', icon: '🧹', spot: 'legmud', color: '#3cb84a', hint: 'Bürste die Beine von OBEN nach UNTEN! ⬇️' },
     { id: 'kamm', name: 'Mähnenkamm', icon: '🪥', spot: 'tangle', color: '#9b5cff', hint: 'Kämm Mähne und Schweif schön glatt!' },
     { id: 'schwamm', name: 'Schwamm', icon: '🧽', spot: 'face', color: '#ffd23f', hint: 'Wisch ganz vorsichtig Augen und Nüstern sauber!' },
     { id: 'schweissmesser', name: 'Schweißmesser', icon: '🔪', spot: 'sweat', color: '#18c6b5', hint: 'Zieh den Schweiß vom Fell ab!' },

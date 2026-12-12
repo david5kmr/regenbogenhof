@@ -955,7 +955,8 @@ Game.loop = function () {
   }
   if (Game.drinkT > 0) { Game.drinkT -= dt; if (pl.mode !== 'ride' && inp.x === 0 && inp.z === 0) person.anim = 'drink'; if (Game.drinkT <= 0) person.setHand(null); }
   if (Tasks.cur && Tasks.cur.rubT > 0) { Tasks.cur.rubT -= dt; person.anim = 'rub'; } else if (Tasks.cur) person.anim = 'idle';
-  if (Tasks.cur && Tasks.cur.kind === 'groom' && Tasks.cur.horse) { /* Pferd steht still */ }
+  if (Tasks.cur && Tasks.cur.kind === 'groom' && Tasks.cur.horse) Tasks.updateBody(dt);
+  else if (person.crouch || person.reachAng != null) { person.crouch = 0; person.reachAng = null; if (pl.mode === 'walk' && pl.pos.y < 0) pl.pos.y = 0; }
   person.update(dt);
   // Eigenes Pferd
   Game.updateScript(dt);

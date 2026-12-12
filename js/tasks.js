@@ -68,7 +68,7 @@ Tasks.hoofCam = function () {
   h.group.updateMatrixWorld(true); const wp = lg.hoof.getWorldPosition(new THREE.Vector3()); const hipW = lg.hip.getWorldPosition(new THREE.Vector3());
   const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(h.group.quaternion).setY(0).normalize();
   const out = hipW.clone().sub(h.pos).setY(0); out.sub(fwd.clone().multiplyScalar(out.dot(fwd))).normalize();
-  const dir = fwd.clone().multiplyScalar(-0.75).add(out.multiplyScalar(0.85));
+  const dir = fwd.clone().multiplyScalar(-0.95).add(out.multiplyScalar(0.6));
   Game.camTask.target = wp.clone(); Game.camTask.tgtY = Math.max(0.3, wp.y); Game.camTask.pitch = 0.45; Game.camTask.dist = 1.7; Game.camTask.yaw = Math.atan2(dir.x, dir.z);
 };
 Tasks.setHoofDown = function (quiet) {
@@ -108,7 +108,17 @@ Tasks.rub = function (sx, sy, dx, dy) {
   const T = Tasks.cur; if (!T || T.kind !== 'groom' || !T.tool) return;
   const tool = DATA.tools.find(x => x.id === T.tool); const cam = Game.camera; const d = Math.hypot(dx, dy); if (d < 0.5) return;
   let factor = 1;
-  if (tool.id === 'striegel') { const a = Math.atan2(dy, dx); if (T.lastA != null) { const da = Math.abs(angDiff(T.lastA, a)); T.curv = lerp(T.curv || 0, da, 0.3); } T.lastA = a; factor = clamp((T.curv || 0) * 4, 0.12, 1.2); if (factor < 0.3) { T.straightT = (T.straightT || 0) + 1; if (T.straightT > 40) { T.straightT = 0; UI.toast('🔄 Mit dem Striegel macht man <b>kleine Kreise</b>.'); } } }
+  if (tool.id === 'striegel') { const a = Math.atan2(dy, dx); if (T.lastA != null) { const da = Math.abs(angDiff(T.lastA, a)); T.curv = lerp(T.curv || 0, da, 0.3); } T.lastA = a; factor = (T.curv || 0) < 0.09 ? 0 : clamp((T.curv || 0) * 4, 0.35, 1.2); if (factor === 0) { T.straightT = (T.straightT || 0) + 1; if (T.straightT > 40) { T.straightT = 0; UI.toast('🔄 Mit dem Striegel macht man <b>kleine Kreise</b>.'); } } }
+  // Kardätsche: nur von vorne nach hinten (Richtung Schweif) – Wurzelbürste: nur von oben nach unten
+  if (tool.id === 'kardaetsche' || tool.id === 'wurzel') {
+    let ok;
+    if (tool.id === 'wurzel') ok = dy / d > 0.45;
+    else { const H = T.horse, a = H.pos.clone().setY(H.bodyY * H.S).project(cam), b = H.pos.clone().setY(H.bodyY * H.S).add(new THREE.Vector3(-Math.sin(H.heading), 0, -Math.cos(H.heading))).project(cam);
+      let tx = (b.x - a.x) * innerWidth, ty = -(b.y - a.y) * innerHeight; const tl = Math.hypot(tx, ty);
+      ok = tl < 5 ? true : (dx * tx + dy * ty) / (tl * d) > 0.45; }
+    if (!ok) { factor = 0; T.wrongT = (T.wrongT || 0) + 1; if (T.wrongT > 30) { T.wrongT = 0; UI.toast(tool.id === 'wurzel' ? '⬇️ Mit der Wurzelbürste bürstet man <b>von oben nach unten</b>.' : '➡️ Mit der Kardätsche bürstet man <b>von vorne nach hinten</b> – Richtung Schweif, mit dem Fell.'); } }
+  }
+  Tasks.reach(sx, sy);
   let hit = false; const w = innerWidth, h = innerHeight;
   for (const sp of T.spots.slice()) {
     if (sp.type !== tool.spot) continue; if (sp.type === 'hoof' && sp.leg !== T.lifted) continue;
@@ -116,7 +126,8 @@ Tasks.rub = function (sx, sy, dx, dy) {
     const px = (pr.x * 0.5 + 0.5) * w, py = (-pr.y * 0.5 + 0.5) * h; if (Math.hypot(px - sx, py - sy) > (sp.type === 'hoof' ? 45 : 55)) continue;
     if (sp.type !== 'hoof') { Game.raycaster.setFromCamera(new THREE.Vector2(pr.x, pr.y), cam); const hits = Game.raycaster.intersectObject(T.horse.group, true).filter(x => !x.object.isSprite);
       if (hits.length && hits[0].distance < cam.position.distanceTo(wp) - 0.3 * T.horse.S) continue; }
-    hit = true; sp.a -= d / (sp.type === 'hoof' ? 160 : 240) * factor; const k = Math.max(0, sp.a); const base = sp.type === 'hoof' ? 0.12 : SPOT[sp.type].s; sp.s.material.opacity = 0.15 + 0.8 * k; sp.s.scale.setScalar(base * (0.4 + 0.6 * k));
+    if (factor <= 0) { hit = true; continue; }
+    hit = true; sp.a -= d / (sp.type === 'hoof' ? 160 : 260) * factor; const k = Math.max(0, sp.a); const base = sp.type === 'hoof' ? 0.12 : SPOT[sp.type].s; sp.s.material.opacity = 0.15 + 0.8 * k; sp.s.scale.setScalar(base * (0.4 + 0.6 * k));
     if (sp.a <= 0) {
       sp.s.parent.remove(sp.s); T.spots.splice(T.spots.indexOf(sp), 1);
       if (sp.type === 'mud') Tasks.addSpot(T, 'dust', sp.part, sp.s.position.clone());
@@ -367,4 +378,28 @@ Tasks.chooseRide = function (cb) {
     card.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { dur = +b.dataset.m; UI.sfx('click'); render(card); });
   };
   UI.modal({ title: '🏇 Aufsitzen', wide: true, onOpen: render, buttons: [{ label: 'Aufsitzen! 🐴', cls: 'pink', fn: () => cb(choice === 'frei' ? null : choice, dur) }, { label: 'Doch nicht', cls: 'gray' }] });
+};
+
+// ---------- Die Figur putzt wirklich: sie geht dorthin, wo du putzt, und hält das Putzzeug in der Hand ----------
+Tasks.reach = function (sx, sy) {
+  const T = Tasks.cur; if (!T || T.kind !== 'groom') return;
+  if (T.lifted != null) { T.reachP = T.horse.legs[T.lifted].hoof.getWorldPosition(new THREE.Vector3()); return; }
+  Game.raycaster.setFromCamera(new THREE.Vector2(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1), Game.camera);
+  const hits = Game.raycaster.intersectObject(T.horse.group, true).filter(x => !x.object.isSprite && x.object.visible);
+  if (hits.length) T.reachP = hits[0].point.clone();
+};
+Tasks.updateBody = function (dt) {
+  const T = Tasks.cur, pl = Game.player, person = pl.person; if (!T || T.kind !== 'groom') return;
+  const H = T.horse, P = T.lifted != null ? H.legs[T.lifted].hoof.getWorldPosition(new THREE.Vector3()) : T.reachP;
+  if (!P) { person.reachAng = null; return; }
+  const fx = Math.sin(H.heading), fz = Math.cos(H.heading), rx = Math.cos(H.heading), rz = -Math.sin(H.heading);
+  const ox = P.x - H.pos.x, oz = P.z - H.pos.z; let along = ox * fx + oz * fz; const side = (ox * rx + oz * rz) >= 0 ? 1 : -1;
+  along = clamp(along, -1.0 * H.S, 1.6 * H.S); if (T.lifted != null) along += 0.7 * H.S; // vor dem Bein stehen, Huf liegt in deiner Hand – die Kamera schaut von hinten auf die Sohle
+  const low = P.y < 0.75 * H.S || T.lifted != null, dist = T.lifted != null ? 0.42 * H.S : (low ? 0.62 : 0.72) * H.S + (along > 0.9 * H.S ? -0.15 : 0);
+  const tx = H.pos.x + fx * along + rx * side * dist, tz = H.pos.z + fz * along + rz * side * dist;
+  const k = Math.min(1, dt * 4); pl.pos.x += (tx - pl.pos.x) * k; pl.pos.z += (tz - pl.pos.z) * k;
+  const sc = person.group.scale.y, crouch = low ? 1 : 0; person.crouch = (person.crouch || 0) + (crouch - (person.crouch || 0)) * k; pl.pos.y = -0.36 * sc * person.crouch;
+  const face = Math.atan2(P.x - pl.pos.x, P.z - pl.pos.z); person.group.rotation.y += angDiff(person.group.rotation.y, face) * k;
+  const sh = person.arms[1].sh.getWorldPosition(new THREE.Vector3()); const hor = Math.hypot(P.x - sh.x, P.z - sh.z), dy = P.y - sh.y;
+  person.reachAng = clamp(Math.atan2(hor, -dy), 0.25, 2.7);
 };
