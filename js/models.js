@@ -756,7 +756,16 @@ class Person {
       else mesh(lathe([[0.048, -0.4], [0.052, -0.3], [0.064, -0.12], [0.07, 0.0], [0.064, 0.045]]), skin, hip);
       const knee = new THREE.Group(); knee.position.y = -0.39; hip.add(knee);
       mesh(new THREE.SphereGeometry(O.legs === 'bare' ? 0.05 : 0.058, 12, 10), legMat, knee, 0, 0, 0);
-      if (O.shoes === 'boots') {
+      if (O.shoes === 'boots' && L.ridingShoe === 'stiefelette') {
+        // Stiefeletten: Reithose bis zum Knöchel, kurzer Lederschuh mit Gummizug und Schlaufe hinten
+        mesh(lathe([[0.046, -0.3], [0.046, -0.22], [0.052, -0.12], [0.058, 0.0]]), pants, knee);
+        mesh(lathe([[0.048, -0.38], [0.047, -0.33], [0.05, -0.27], [0.053, -0.245], [0.049, -0.24]]), boots, knee);
+        const foot = mesh(new THREE.CapsuleGeometry(0.047, 0.13, 4, 12), boots, knee, 0, -0.385, 0.045); foot.rotation.x = Math.PI / 2; foot.scale.set(1.0, 1, 0.72);
+        mesh(new THREE.BoxGeometry(0.095, 0.022, 0.24), stdMat('#1a1416', { roughness: 0.6 }), knee, 0, -0.412, 0.045);
+        mesh(new THREE.BoxGeometry(0.075, 0.035, 0.06), stdMat('#1a1416', { roughness: 0.6 }), knee, 0, -0.413, -0.045);
+        const elast = stdMat('#1c1c20', { roughness: 0.9 }); for (const ex of [1, -1]) { const e = mesh(new THREE.BoxGeometry(0.006, 0.07, 0.03), elast, knee, ex * 0.049, -0.29, -0.004, false); }
+        const tab = mesh(new THREE.TorusGeometry(0.012, 0.004, 4, 8, Math.PI), boots, knee, 0, -0.24, -0.05, false); tab.rotation.y = Math.PI / 2;
+      } else if (O.shoes === 'boots') {
         mesh(lathe([[0.05, -0.38], [0.05, -0.3], [0.056, -0.16], [0.062, -0.02], [0.066, 0.035]]), boots, knee);
         const foot = mesh(new THREE.CapsuleGeometry(0.047, 0.13, 4, 12), boots, knee, 0, -0.385, 0.045); foot.rotation.x = Math.PI / 2; foot.scale.set(1.0, 1, 0.72);
         mesh(new THREE.BoxGeometry(0.095, 0.022, 0.24), stdMat('#1a1416', { roughness: 0.6 }), knee, 0, -0.412, 0.045);

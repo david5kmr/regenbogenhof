@@ -328,12 +328,17 @@ Heim.STEPS = [
   { id: 'umziehen', t: 'Reitsachen anziehen', icon: '🏇', at: 'wardrobe', clock: 14.6, part: 'mittag' },
   { id: 'stall', t: 'Mit dem Fahrrad zum Stall', icon: '🚲', at: 'toStable', clock: 14.8, part: 'mittag' },
   { id: 'abendessen', t: 'Abendessen mit der Familie', icon: '🥨', at: 'table', clock: 19.5, part: 'abend' },
+  { id: 'abschminken', t: 'Abschminken', icon: '🧴', at: 'vanity', clock: 19.9, part: 'abend' },
+  { id: 'duschenAbend', t: 'Duschen', icon: '🚿', at: 'showerFront', clock: 20.0, part: 'abend' },
   { id: 'zaehneAbend', t: 'Zähne putzen', icon: '🪥', at: 'sink', clock: 20.2, part: 'abend' },
+  { id: 'haareAbend', t: 'Neue Frisur für die Nacht (im Bad)', icon: '💇', at: 'sink', clock: 20.3, part: 'abend' },
   { id: 'schlafanzug', t: 'Schlafanzug anziehen', icon: '🌙', at: 'wardrobe', clock: 20.4, part: 'abend' },
+  { id: 'ranzen', t: 'Schulranzen für morgen packen', icon: '🎒', at: 'desk', clock: 20.5, part: 'abend', schoolTomorrow: true },
   { id: 'schlafen', t: 'Ins Bett gehen', icon: '🛏️', at: 'bed', clock: 20.6, part: 'abend' },
 ];
 Heim.A = () => { const p = Game.p; if (!p.alltag) p.alltag = { step: 'stall', day: p.day }; return p.alltag; };
-Heim.steps = () => Heim.STEPS.filter(s => !(s.school && Heim.weekend()));
+Heim.weekendTomorrow = () => { const d = (Game.p.day + 1) % 7; return d === 6 || d === 0; };
+Heim.steps = () => Heim.STEPS.filter(s => !(s.school && Heim.weekend()) && !(s.schoolTomorrow && Heim.weekendTomorrow()));
 Heim.step = () => { if (!Game.p) return null; const a = Heim.A(); return Heim.STEPS.find(s => s.id === a.step) || null; };
 Heim.pos = at => at === 'school' ? Heim.school : at === 'toStable' ? (Game.player.bike ? Heim.toStable : Heim.P.shed) : Heim.P[at];
 Heim.done = function (id) {
@@ -363,7 +368,7 @@ Heim.actions = function (add, near, fp) {
   if (st) {
     const doIt = { wecker: () => Heim.wakeUp(), bademantel: () => Heim.putOn('bademantel', 'bademantel'), duschen: () => Heim.shower(), fruehstueck: () => Heim.meal('fruehstueck'), anziehen: () => Heim.wardrobe('anziehen'),
       zaehne: () => Heim.brushTeeth('zaehne'), haare: () => Heim.hair(), schminken: () => Heim.makeup(), schule: () => Heim.goSchool(), mittag: () => Heim.meal('mittag'), hausaufgaben: () => Heim.homework(), umziehen: () => Heim.wardrobe('umziehen'),
-      abendessen: () => Heim.meal('abendessen'), zaehneAbend: () => Heim.brushTeeth('zaehneAbend'), schlafanzug: () => Heim.putOn('schlafanzug', 'schlafanzug'), schlafen: () => Heim.sleep() };
+      abendessen: () => Heim.meal('abendessen'), zaehneAbend: () => Heim.brushTeeth('zaehneAbend'), abschminken: () => Heim.removeMakeup(), duschenAbend: () => Heim.shower('duschenAbend'), haareAbend: () => Heim.hair('haareAbend'), ranzen: () => Heim.packBag(), schlafanzug: () => Heim.putOn('schlafanzug', 'schlafanzug'), schlafen: () => Heim.sleep() };
     if (st.id !== 'stall' && st.at !== 'toStable' && at(st.at, st.at === 'school' ? 5 : 2.4) && doIt[st.id] && !(pl.bike && st.at !== 'school')) add(st.icon, st.t, doIt[st.id], 'pink');
   }
   // Fahrrad
@@ -404,7 +409,7 @@ Heim.rebuildPlayer = function () {
 };
 Heim.putOn = function (outfit, stepId) { UI.sfx('click'); Heim.setOutfit(outfit); UI.toast(outfit === 'bademantel' ? '🥋 Schön kuschelig!' : '🌙 Ab in den Schlafanzug.'); Heim.done(stepId); };
 // ---- Duschen ----
-Heim.shower = function () {
+Heim.shower = function (stepId = 'duschen') {
   const pl = Game.player, P = Heim.P; pl.pos.copy(P.shower); pl.pos.y = 0.1; pl.person.group.rotation.y = Math.PI / 2; G.mode = 'task'; $('actions').style.display = 'none'; Heim.setOutfit('bademantel'); pl.person.group.visible = false;
   Game.camTask = { target: P.shower.clone().setY(1.2), dist: 3.4, pitch: 0.25, yaw: Math.PI * 0.75, tgtY: null };
   const drops = new THREE.Group(); drops.position.copy(P.shower); World.scene.add(drops); const dm = new THREE.MeshBasicMaterial({ color: '#cfeaff', transparent: true, opacity: 0.6 });
@@ -416,7 +421,7 @@ Heim.shower = function () {
     <div class="trow"><button class="btn pink" id="shDone">Abtrocknen & Bademantel an</button></div></div>`);
   const handler = b => { T.did[b.dataset.s] = true; UI.sfx('scrub'); render(); };
   const render = () => { ui(); $('taskui').querySelectorAll('[data-s]').forEach(b => b.onclick = () => handler(b)); $('shDone').onclick = finish; };
-  const finish = () => { taskUI(''); World.scene.remove(drops, steam); Heim.showerFx = null; pl.person.group.visible = true; pl.pos.copy(P.showerFront); pl.pos.y = 0; G.mode = 'play'; $('actions').style.display = ''; UI._actSig = ''; Game.camTask = null; UI.toast('🧖‍♀️ Frisch geduscht!'); Heim.done('duschen'); };
+  const finish = () => { taskUI(''); World.scene.remove(drops, steam); Heim.showerFx = null; pl.person.group.visible = true; pl.pos.copy(P.showerFront); pl.pos.y = 0; G.mode = 'play'; $('actions').style.display = ''; UI._actSig = ''; Game.camTask = null; UI.toast('🧖‍♀️ Frisch geduscht!'); Heim.done(stepId); };
   render();
 };
 // ---- Essen ----
@@ -448,8 +453,9 @@ Heim.wardrobe = function (purpose) {
   const body = () => {
     if (tab === 'fest') return sw('shirt', WCOL, '👗 Kleid') + sw('ballerina', ['#26252b', '#ffffff', '#c8a868', '#ff5fa2', '#c43a3a'], '🩰 Ballerinas');
     if (tab === 'schule') return sw('shirt', WCOL, '👕 T-Shirt / Pulli') + sw('jeans', ['#3d5a80', '#2a3a5a', '#6a8fd8', '#26252b', '#e8e0d0'], '👖 Jeans') + sw('sneaker', ['#f6f6f4', '#26252b', '#ff5fa2', '#3d6fd8'], '👟 Turnschuhe');
-    if (tab === 'reiten') return sw('shirt', WCOL, '👚 Reitshirt') + sw('pants', ['#f4f4f4', '#26252b', '#8a5a32', '#3d5a80', '#e8d8c0', '#f4b8c8'], '🩳 Reithose') + sw('helmet', ['#26252b', '#9b5cff', '#ff5fa2', '#3d6fd8', '#ffffff', '#8a5a32'], '⛑️ Reithelm');
-    if (tab === 'schuhe') return sw('boots', ['#26252b', '#5a3a22', '#8a5a32', '#ffffff'], '👢 Reitstiefel') + sw('sneaker', ['#f6f6f4', '#26252b', '#ff5fa2', '#3d6fd8'], '👟 Turnschuhe') + sw('ballerina', ['#26252b', '#ffffff', '#c8a868', '#ff5fa2'], '🩰 Ballerinas');
+    if (tab === 'schuhe' || tab === 'reiten') { const rs = `<div class="wrow"><b>🏇 Zum Reiten trage ich:</b><div class="tabs">${[['stiefel', '👢 Reitstiefel'], ['stiefelette', '🥾 Stiefeletten']].map(([v, n]) => `<button class="btn small ${(c.ridingShoe || 'stiefel') === v ? 'pink' : 'gray'}" data-k="ridingShoe" data-c="${v}">${n}</button>`).join(' ')}</div></div>` + sw('boots', ['#26252b', '#5a3a22', '#8a5a32', '#ffffff', '#3a2414'], (c.ridingShoe === 'stiefelette' ? '🥾 Stiefeletten' : '👢 Reitstiefel') + ' – Farbe');
+      if (tab === 'reiten') return sw('shirt', WCOL, '👚 Reitshirt') + sw('pants', ['#f4f4f4', '#26252b', '#8a5a32', '#3d5a80', '#e8d8c0', '#f4b8c8'], '🩳 Reithose') + sw('helmet', ['#26252b', '#9b5cff', '#ff5fa2', '#3d6fd8', '#ffffff', '#8a5a32'], '⛑️ Reithelm') + rs;
+      return rs + sw('sneaker', ['#f6f6f4', '#26252b', '#ff5fa2', '#3d6fd8'], '👟 Turnschuhe') + sw('ballerina', ['#26252b', '#ffffff', '#c8a868', '#ff5fa2'], '🩰 Ballerinas'); }
     return sw('pants', ['#f4b8c8', '#bcd8f4', '#d8f0c8', '#fff0b8'], '🌙 Schlafanzug');
   };
   const tabs = [['fest', '✨ Feierlich'], ['schule', '🎒 Schule'], ['reiten', '🏇 Reiten'], ['schuhe', '👟 Schuhe']].concat(purpose === 'schlafanzug' ? [['schlaf', '🌙 Schlafanzug']] : []);
@@ -478,7 +484,7 @@ Heim.brushTeeth = function (stepId) {
 // ---- Haare machen & Schminken am Schminktisch ----
 Heim.atVanity = function () { const pl = Game.player, P = Heim.P; pl.pos.copy(P.vanity); pl.person.group.rotation.y = Math.PI / 2; pl.mode = 'watch'; Game.watchCam = { cam: P.vanity.clone().add(new THREE.Vector3(0.95, 1.45, 0.5)), look: P.vanity.clone().add(new THREE.Vector3(0, 1.35, 0)) }; };
 Heim.leaveVanity = function () { setTimeout(() => { if (Game.player.mode === 'watch') Game.standUp(); }, 1800); };
-Heim.hair = function () {
+Heim.hair = function (stepId = 'haare') {
   const pl = Game.player, P = Heim.P; pl.pos.copy(P.sink); pl.person.group.rotation.y = 0; G.mode = 'task'; $('actions').style.display = 'none';
   Game.camTask = { target: P.sink.clone().setY(1.4).add(new THREE.Vector3(0, 0, 0.3)), dist: 1.7, pitch: 0.12, yaw: Math.PI * 0.62, tgtY: null };
   const brush = new THREE.Group(); mesh(new THREE.BoxGeometry(0.03, 0.14, 0.02), stdMat('#ff8fc1'), brush, 0, -0.02, 0); const head = mesh(new THREE.BoxGeometry(0.06, 0.1, 0.03), stdMat('#ff5fa2'), brush, 0, 0.1, 0);
@@ -488,14 +494,14 @@ Heim.hair = function () {
   const mv = e => { if (e.buttons || e.pointerType === 'touch') { rub += Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0); pl.person.anim = 'drink'; Heim.teethT = 0.3; if (Math.random() < 0.08) UI.sfx('scrub'); } };
   $('c').addEventListener('pointermove', mv);
   taskUI(`<div class="tbar"><div class="ttitle">💇 Haare bürsten</div><div class="thint">Wisch mit dem Finger über den Bildschirm und bürste deine Haare schön durch – von oben nach unten. Du entscheidest, wann sie glänzen.</div><div class="trow"><button class="btn pink" id="hDone">Jetzt Frisur machen 🎀</button></div></div>`);
-  $('hDone').onclick = () => { end(); UI.toast(rub > 500 ? '✨ Die Haare glänzen richtig!' : '💇 Gekämmt!'); Heim.hairStyle(); };
+  $('hDone').onclick = () => { end(); UI.toast(rub > 500 ? '✨ Die Haare glänzen richtig!' : '💇 Gekämmt!'); Heim.hairStyle(stepId); };
 };
-Heim.hairStyle = function () {
-  const c = Game.p.char; let style = c.hairStyle, tie = c.tie || '#26252b';
+Heim.hairStyle = function (stepId = 'haare') {
+  const c = Game.p.char; let style = c.hairStyle, tie = c.tie || '#26252b'; Heim._hairMorning = stepId === 'haareAbend' ? c.hairStyle : null;
   const render = card => { card.querySelector('#hb').innerHTML = `<div class="items">${DATA.hairStyles.map(h => `<button class="item ${style === h.id ? 'on' : ''}" data-h="${h.id}">${h.name}</button>`).join('')}</div><div class="wrow"><b>🎀 Haargummi / Spange</b><div class="wsw">${['#26252b', '#ff5fa2', '#ffffff', '#c43a3a', '#9b5cff', '#ffd23f', '#3d6fd8', '#3cb84a', '#e8c040'].map(col => `<button class="${tie === col ? 'on' : ''}" data-t="${col}" style="background:${col}"></button>`).join('')}</div></div>`;
     card.querySelectorAll('[data-h]').forEach(b => b.onclick = () => { style = b.dataset.h; UI.sfx('click'); render(card); }); card.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tie = b.dataset.t; UI.sfx('click'); render(card); }); };
-  UI.modal({ title: '💇 Frisur vor dem Badspiegel', wide: true, html: '<p>Wie willst du heute deine Haare?</p><div id="hb"></div>', onOpen: render,
-    buttons: [{ label: 'So! 💁‍♀️', cls: 'pink', fn: () => { Object.assign(Game.p.char, { hairStyle: style, tie }); Heim.rebuildPlayer(); Heim.done('haare'); } }] });
+  UI.modal({ title: '💇 Frisur vor dem Badspiegel', wide: true, html: `<p>${stepId === 'haareAbend' ? 'Welche Frisur machst du dir für die Nacht? (Ein lockerer Zopf oder geflochten hält gut beim Schlafen.)' : 'Wie willst du heute deine Haare?'}</p><div id="hb"></div>`, onOpen: render,
+    buttons: [{ label: 'So! 💁‍♀️', cls: 'pink', fn: () => { if (stepId === 'haareAbend' && style === Heim._hairMorning) { UI.toast('💇 Mach dir eine NEUE Frisur für die Nacht!'); return true; } Object.assign(Game.p.char, { hairStyle: style, tie }); Heim.rebuildPlayer(); Heim.done(stepId); } }] });
 };
 Heim.makeup = function () {
   Heim.atVanity(); const c = Game.p.char; const K = ['lips', 'makeup', 'mascara', 'nails', 'earrings', 'blush', 'liner', 'glitter', 'freckles'];
@@ -518,6 +524,46 @@ Heim.makeup = function () {
   UI.modal({ title: '💄 Schminken am Schminktisch', wide: true, html: '<div class="mkwrap"><canvas id="mkPrev" width="220" height="230"></canvas><div><p>So viel oder so wenig du magst – im Spiegel siehst du dich.</p><div id="mb"></div></div></div>', onOpen: render,
     buttons: [{ label: 'Alles abschminken', cls: 'gray', fn: card => { K.forEach(k => m[k] = ''); m.mascara = m.glitter = m.freckles = false; render(card); return true; } },
       { label: 'Fertig 💖', cls: 'pink', fn: () => { Object.assign(Game.p.char, val()); Heim.rebuildPlayer(); Heim.done('schminken'); Heim.leaveVanity(); } }] });
+};
+
+// ---- Abends abschminken: mit dem Wattepad über das Gesicht wischen ----
+Heim.MK_KEYS = ['lips', 'makeup', 'mascara', 'nails', 'earrings', 'blush', 'liner', 'glitter'];
+Heim.removeMakeup = function () {
+  const c = Game.p.char, has = Heim.MK_KEYS.some(k => c[k] && k !== 'nails' && k !== 'earrings');
+  Heim.atVanity(); G.mode = 'task'; $('actions').style.display = 'none'; const pl = Game.player;
+  const pad = new THREE.Group(); mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.008, 14), stdMat('#ffffff', { roughness: 1 }), pad, 0, 0.06, 0).rotation.x = Math.PI / 2; pl.person.setHand(pad);
+  let rub = 0; const need = has ? 1400 : 300;
+  const bar = () => { const el = $('mkBar'); if (el) el.style.width = Math.min(100, rub / need * 100) + '%'; };
+  const mv = e => { if (e.buttons || e.pointerType === 'touch') { rub += Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0); pl.person.anim = 'drink'; Heim.teethT = 0.3; if (Math.random() < 0.06) UI.sfx('scrub'); bar(); if (rub >= need) finish(); } };
+  const finish = () => { if (Heim._mkDone) return; Heim._mkDone = true; $('c').removeEventListener('pointermove', mv); taskUI(''); pl.person.setHand(null); pl.person.anim = 'idle';
+    Heim.MK_KEYS.forEach(k => { if (k === 'nails') return; c[k] = (k === 'mascara' || k === 'glitter') ? false : undefined; }); Heim.rebuildPlayer();
+    G.mode = 'play'; $('actions').style.display = ''; UI._actSig = ''; UI.toast(has ? '🧴 Alles abgeschminkt – die Haut kann jetzt atmen!' : '🧴 Gesicht gereinigt – schön frisch!'); Heim.done('abschminken'); Heim.leaveVanity(); };
+  Heim._mkDone = false; $('c').addEventListener('pointermove', mv);
+  taskUI(`<div class="tbar"><div class="ttitle">🧴 Abschminken</div><div class="thint">${has ? 'Etwas Reinigungsmilch aufs Wattepad – und dann mit dem Finger über den Bildschirm wischen, bis Lippenstift, Lidschatten und Wimperntusche weg sind. Ohrringe kommen in die Schmuckschale.' : 'Du bist heute ungeschminkt – trotzdem einmal mit dem Wattepad das Gesicht reinigen. Wisch mit dem Finger über den Bildschirm.'}</div>
+    <div style="background:#fff3;border-radius:8px;height:14px;width:240px;margin:6px auto;overflow:hidden"><div id="mkBar" style="background:#ff8fc1;height:100%;width:0%"></div></div></div>`);
+};
+// ---- Schulranzen für morgen packen: Stundenplan anschauen und die richtigen Sachen einpacken ----
+Heim.packBag = function () {
+  const pl = Game.player, P = Heim.P, a = Heim.A(); Game.sit({ pos: P.deskSit, rot: Math.PI, look: V(P.deskSit.x, P.deskSit.z - 0.6, 0.9) }); pl.pos.y = 0.05;
+  const SUB = { Mathe: '🔢', Deutsch: '📖', Englisch: '🇬🇧', Bio: '🌿', Erdkunde: '🌍', Musik: '🎵', Kunst: '🎨', Sport: '⚽' };
+  const tomorrow = WDAYS[(Game.p.day + 1) % 7];
+  const plan = Object.keys(SUB).sort(() => Math.random() - 0.5).slice(0, 5);
+  const always = [['maeppchen', '✏️ Federmäppchen'], ['heft', '📒 Hausaufgabenheft'], ['flasche', '💧 Trinkflasche']];
+  const items = always.concat(Object.keys(SUB).map(f => [f, f === 'Sport' ? '👟 Sportbeutel' : f === 'Kunst' ? '🎨 Malkasten' : f === 'Musik' ? '🎵 Musikheft' : `${SUB[f]} ${f}-Buch & Heft`]), [['spiel', '🧸 Kuscheltier'], ['handy', '🎮 Spielkonsole']]);
+  const need = new Set(always.map(x => x[0]).concat(plan)), bag = new Set();
+  const render = card => {
+    card.querySelector('#bagb').innerHTML = `<div class="hwann"><b>📅 Stundenplan für ${tomorrow}:</b> ${plan.map((f, i) => `${i + 1}. ${SUB[f]} ${f}`).join(' · ')}</div>
+      ${a.hw && a.hw.some(h => !h.done) ? `<p class="hint">📒 Achtung: Im Heft stehen noch offene Hausaufgaben!</p>` : ''}
+      <p>Tipp an, was in den Ranzen kommt (nochmal tippen = wieder raus):</p><div class="items">${items.map(([id, n]) => `<button class="item ${bag.has(id) ? 'on' : ''}" data-i="${id}">${n}</button>`).join('')}</div>
+      <p class="hint">🎒 Im Ranzen: ${bag.size ? [...bag].map(id => items.find(x => x[0] === id)[1]).join(', ') : 'noch leer'}</p>`;
+    card.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const id = b.dataset.i; bag.has(id) ? bag.delete(id) : bag.add(id); UI.sfx('click'); render(card); });
+  };
+  UI.modal({ title: '🎒 Schulranzen packen', wide: true, html: '<div id="bagb"></div>', onOpen: render,
+    buttons: [{ label: 'Ranzen zumachen 🎒', cls: 'pink', fn: () => {
+      const miss = [...need].filter(x => !bag.has(x)), extra = [...bag].filter(x => !need.has(x));
+      if (miss.length) { UI.toast(`Da fehlt noch was: ${miss.map(id => items.find(x => x[0] === id)[1]).join(', ')}`, 4500); return true; }
+      if (extra.length) { UI.toast(`Das brauchst du morgen nicht: ${extra.map(id => items.find(x => x[0] === id)[1]).join(', ')} – nimm es wieder raus, sonst wird der Ranzen zu schwer!`, 5000); return true; }
+      a.bagPacked = Game.p.day + 1; UI.sfx('ok'); UI.toast('🎒 Ranzen gepackt – morgen früh kannst du gleich los!', 3500); Game.standUp(); pl.pos.copy(P.desk); Heim.done('ranzen'); } }] });
 };
 // ---- Schule ----
 const QUIZ = [
