@@ -176,8 +176,23 @@ class Horse {
     const c = Math.cos(phi), s = Math.sin(phi);
     const ry = c > 0 ? this.torsoA(t) : this.torsoB(t); const ap = Math.abs(phi > Math.PI ? phi - Math.PI * 2 : phi);
     // Schulter- und Hinterhandmuskeln, Rippenbogen
-    const mus = (0.032 * gss(t, 0.56, 0.12) * gss(ap, 1.4, 0.45) + 0.04 * gss(t, -0.6, 0.2) * gss(ap, 1.1, 0.55) + 0.012 * gss(t, 0.15, 0.25) * gss(ap, 1.75, 0.35)) * f;
+    const mus = (0.032 * gss(t, 0.56, 0.12) * gss(ap, 1.4, 0.45) + 0.04 * gss(t, -0.6, 0.2) * gss(ap, 1.1, 0.55) + 0.012 * gss(t, 0.15, 0.25) * gss(ap, 1.75, 0.35) + this.bodyShape(t, ap, s)) * f;
     return out.set(s * (this.torsoW(t) * f + off + mus), this.bodyY + c * (ry * f + off + mus), t * this.LZ);
+  }
+  // Körperform: Widerrist, Schulterblatt, Bug, Brust, aufgezogene Flanke, Hüfthöcker, Kruppe, Hinterbacken
+  bodyShape(t, ap, s) {
+    const sh = clamp((ap - 0.25) / 1.3, 0, 1), inSh = gss(ap, 0.95, 0.6);
+    return 0.085 * gss(t, 0.63, 0.1) * gss(ap, 0, 0.32)                      // Widerrist
+      - 0.026 * gss(t, 0.24, 0.16) * gss(ap, 0, 0.6)                          // leichte Sattellage
+      + 0.016 * gss(t, -0.12, 0.12) * gss(ap, 0.25, 0.35)                      // Lende
+      + 0.045 * gss(t, -0.52, 0.18) * gss(ap, 0.45, 0.45) + 0.04 * gss(t, -0.86, 0.1) * gss(ap, 1.45, 0.5) - 0.012 * gss(t, -0.5, 0.3) * gss(ap, 0, 0.1) // Kruppe mit Rinne
+      + 0.022 * gss(t, -0.33, 0.06) * gss(ap, 0.82, 0.17)                      // Hüfthöcker
+      + 0.03 * gss(t - (0.62 + 0.25 * sh), 0, 0.055) * inSh - 0.016 * gss(t - (0.5 + 0.25 * sh), 0, 0.05) * inSh // Schulterblatt-Grat und Rinne dahinter
+      + 0.04 * gss(t, 0.86, 0.06) * gss(ap, 1.55, 0.28)                       // Buggelenk
+      + 0.03 * gss(t, 0.86, 0.09) * gss(ap, 2.35, 0.32) - 0.02 * gss(t, 0.88, 0.12) * gss(Math.abs(s), 0, 0.12) * smooth01((ap - 2.2) / 0.5) // Brustmuskeln mit Mittelrinne
+      - 0.065 * gss(t, -0.42, 0.15) * gss(ap, 2.7, 0.55)                        // aufgezogene Flanke
+      + 0.018 * gss(t, 0.05, 0.3) * gss(ap, 1.9, 0.35)                         // Rippenbogen
+      - 0.018 * gss(t, -0.94, 0.07) * gss(Math.abs(s), 0, 0.14) * smooth01((ap - 0.9) / 0.6); // Rinne zwischen den Hinterbacken
   }
   sheet(t0, t1, phiFn, offFn, nT = 16, nP = 18, mat, parent, ao) {
     const pos = [], uv = [], idx = [], v = new THREE.Vector3(), col = [];
@@ -218,31 +233,32 @@ class Horse {
     const hoofM = new THREE.MeshPhysicalMaterial({ color: '#4a403a', map: hornTex, roughness: 0.45, clearcoat: 0.3, clearcoatRoughness: 0.5 }), hoofLight = new THREE.MeshPhysicalMaterial({ color: '#b3a084', map: hornTex, roughness: 0.5, clearcoat: 0.3, clearcoatRoughness: 0.5 });
     const B = this.body;
     const legH = 1.12 * legF; const bodyY = legH + 0.3; this.legH = legH; this.bodyY = bodyY; this.bF = bF; this.LZ = 1.1;
-    this.backY = bodyY + this.torsoA(0.2);
+    this.backY = bodyY + this.torsoA(0.2) + this.bodyShape(0.2, 0, 0);
     // Rumpf
-    const torso = this.sheet(-1, 1, () => [-Math.PI, Math.PI], () => 0, 48, 40, coatAO, B, true); torso.geometry.translate(0, -bodyY, 0); torso.position.y = bodyY;
+    const torso = this.sheet(-1, 1, () => [-Math.PI, Math.PI], () => 0, 80, 56, coatAO, B, true); torso.geometry.translate(0, -bodyY, 0); torso.position.y = bodyY;
     this.torso = [torso];
     // Hals
     const neck = this.neck = new THREE.Group(); neck.position.set(0, bodyY + 0.16, 0.74); B.add(neck);
     const nl = 1.05 * (br.neck || 1); this.neckLen = nl;
     this.neckR = h => lerp(0.3, 0.135, Math.pow(h, 0.75));
+    this.crestB = h => 0.075 * Math.sin(Math.PI * Math.pow(Math.max(0, h), 0.8)); // Mähnenkamm gewölbt
     {
       const pos = [], idx = [], nY = 14, nP = 20;
       for (let i = 0; i <= nY; i++) {
         const h = i / nY, y = h * nl, r = this.neckR(h);
         for (let j = 0; j <= nP; j++) {
           const phi = j / nP * Math.PI * 2, c = Math.cos(phi), s = Math.sin(phi);
-          let z = -c * r * 1.3; if (c > 0) z -= 0.05 * Math.sin(Math.PI * h) * c; else z *= 1 - 0.22 * h;
+          let z = -c * r * 1.3; if (c > 0) z -= this.crestB(h) * c; else z *= 1 - 0.22 * h + 0.14 * gss(h, 0, 0.16);
           pos.push(s * r * 0.82, y, z);
         }
       }
       for (let i = 0; i < nY; i++) for (let j = 0; j < nP; j++) { const a = i * (nP + 1) + j, b = a + nP + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
-      const uvs = [], cols = []; for (let i = 0; i <= nY; i++) for (let j = 0; j <= nP; j++) { uvs.push(j / nP, 0.3 + i / nY * 0.3); const c = Math.cos(j / nP * Math.PI * 2); const k = 1 - 0.2 * Math.max(0, -c) * (1 - i / nY * 0.5) + 0.04 * Math.max(0, c); cols.push(k, k, k); }
+      const uvs = [], cols = []; for (let i = 0; i <= nY; i++) for (let j = 0; j <= nP; j++) { uvs.push(j / nP, 0.3 + i / nY * 0.3); const c = Math.cos(j / nP * Math.PI * 2); const k = 1 - 0.2 * Math.max(0, -c) * (1 - i / nY * 0.5) * smooth01(i / nY / 0.35) + 0.04 * Math.max(0, c); cols.push(k, k, k); }
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
       mesh(geo, coatAO, neck);
     }
-    this.crestZ = h => -(this.neckR(h) * 1.3 + 0.05 * Math.sin(Math.PI * h));
+    this.crestZ = h => -(this.neckR(h) * 1.3 + this.crestB(h));
     // Kopf
     const head = this.head = new THREE.Group(); head.position.set(0, nl - 0.02, -0.02); neck.add(head);
     {
@@ -347,7 +363,7 @@ class Horse {
       for (let i = 0; i < 11; i++) { const h = 0.06 + i / 10 * 0.86; const k = mesh(new THREE.SphereGeometry(0.045, 10, 8), matOf(this.hairColors(L.maneColor, 'einfarbig', 1)[0]), g, 0, h * nl, this.crestZ(h) - 0.02); k.scale.set(0.9, 1.25, 0.9); }
     } else {
       // Mähne aus vielen feinen Strähnen, die dem Hals folgen und auf die rechte Seite fallen
-      const nS = (h, phi, off, out = new THREE.Vector3()) => { h = Math.max(0, h); const r = this.neckR(h) + off, c = Math.cos(phi), sn = Math.sin(phi); let z = -c * r * 1.3; if (c > 0) z -= 0.05 * Math.sin(Math.PI * h) * c; else z *= 1 - 0.22 * h; return out.set(sn * r * 0.82, h * nl, z); };
+      const nS = (h, phi, off, out = new THREE.Vector3()) => { h = Math.max(0, h); const r = this.neckR(h) + off, c = Math.cos(phi), sn = Math.sin(phi); let z = -c * r * 1.3; if (c > 0) z -= this.crestB(h) * c; else z *= 1 - 0.22 * h + 0.14 * gss(h, 0, 0.16); return out.set(sn * r * 0.82, h * nl, z); };
       const batches = {}, bOf = c => batches[c] || (batches[c] = new StrandBatch()); const NS = 9;
       const lock = (h0, phi0, len, side, off0, wid, col) => {
         const pts = [], sides = [], ws = [], ns = [];
