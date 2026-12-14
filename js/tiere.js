@@ -319,7 +319,7 @@ class Cat {
 Ti.wood = (col) => stdMat(col, { map: TEX.planks, roughness: 0.85 });
 Ti.meshTex = () => _texCache.wire || (_texCache.wire = (() => { const c = mkCanvas(64, 64), x = c.getContext('2d'); x.clearRect(0, 0, 64, 64); x.strokeStyle = '#d8dadf'; x.lineWidth = 2.2; for (let i = 0; i <= 64; i += 16) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 64); x.stroke(); x.beginPath(); x.moveTo(0, i); x.lineTo(64, i); x.stroke(); } return canvasTexture(c); })());
 // Gehege-Zaun: Pfosten, Querlatten oben/unten, Drahtgitter, Kollision
-Ti.pen = function (R, h, postCol, g) {
+Ti.pen = function (R, h, postCol, g, gx) {
   const post = Ti.wood(postCol), wireM = new THREE.MeshStandardMaterial({ map: Ti.meshTex(), transparent: true, alphaTest: 0.4, side: THREE.DoubleSide, metalness: 0.5, roughness: 0.4 });
   const side = (ax, fixed, a, b) => { const len = b - a, n = Math.max(2, Math.round(len / 1.3));
     for (let i = 0; i <= n; i++) { const t = lerp(a, b, i / n); const x = ax === 'x' ? t : fixed, z = ax === 'x' ? fixed : t; bx(0.1, h + 0.08, 0.1, post, x, (h + 0.08) / 2, z, g); mesh(new THREE.ConeGeometry(0.08, 0.08, 4), post, g, x, h + 0.12, z, false).rotation.y = Math.PI / 4; }
@@ -327,7 +327,16 @@ Ti.pen = function (R, h, postCol, g) {
     const w = mesh(new THREE.PlaneGeometry(len, h - 0.06), wireM, g, ax === 'x' ? (a + b) / 2 : fixed, h / 2 + 0.03, ax === 'x' ? fixed : (a + b) / 2, false); if (ax === 'z') w.rotation.y = Math.PI / 2;
     scaleUV(w.geometry, len * 5, (h - 0.06) * 5);
     if (ax === 'x') addCol(a, fixed - 0.1, b, fixed + 0.1); else addCol(fixed - 0.1, a, fixed + 0.1, b); };
-  side('x', R.z1, R.x1, R.x2); side('x', R.z2, R.x1, R.x2); side('z', R.x1, R.z1, R.z2); side('z', R.x2, R.z1, R.z2);
+  if (gx == null) side('x', R.z1, R.x1, R.x2);
+  else { // Tür zum Reingehen (geht von selbst auf, wenn du davor stehst)
+    side('x', R.z1, R.x1, gx - 0.65); side('x', R.z1, gx + 0.65, R.x2);
+    const pv = new THREE.Group(); pv.position.set(gx - 0.62, 0, R.z1); g.add(pv);
+    bx(1.22, 0.06, 0.05, post, 0.61, 0.08, 0, pv); bx(1.22, 0.06, 0.05, post, 0.61, h, 0, pv); bx(0.06, h, 0.05, post, 0.03, h / 2, 0, pv); bx(0.06, h, 0.05, post, 1.19, h / 2, 0, pv);
+    const dg = bx(0.05, Math.hypot(1.1, h - 0.1), 0.04, post, 0.61, h / 2 + 0.04, 0, pv); dg.rotation.z = Math.atan2(1.1, h - 0.1);
+    const w = mesh(new THREE.PlaneGeometry(1.12, h - 0.1), wireM, pv, 0.61, h / 2 + 0.04, 0, false); scaleUV(w.geometry, 1.12 * 5, (h - 0.1) * 5);
+    mesh(new THREE.SphereGeometry(0.035, 8, 6), stdMat('#c0c0c0', { metalness: 0.8 }), pv, 1.14, h * 0.6, -0.05, false);
+    (Ti.gates = Ti.gates || []).push({ pv, x: gx, z: R.z1, a: 0 }); }
+  side('x', R.z2, R.x1, R.x2); side('z', R.x1, R.z1, R.z2); side('z', R.x2, R.z1, R.z2);
 };
 Ti.window = function (g, x, y, z, w, h, rotY, frameCol) {
   const f = new THREE.Group(); f.position.set(x, y, z); f.rotation.y = rotY || 0; g.add(f); const fm = stdMat(frameCol || '#ffffff');
@@ -379,7 +388,7 @@ Ti.dirt = function (g, x, z) { const d = new THREE.Group(); d.position.set(x, 0,
 Ti.buildGP = function (scene) {
   const R = Ti.GP, g = new THREE.Group(); scene.add(g); Ti.gpG = g; const cx = (R.x1 + R.x2) / 2, cz = (R.z1 + R.z2) / 2;
   flat(R.x1 + 0.1, R.z1 + 0.1, R.x2 - 0.1, R.z2 - 0.1, stdMat('#8ccf68', { map: TEX.grass }), 0.015, 4, false);
-  Ti.pen(R, 0.62, '#f6efe6', g);
+  Ti.pen(R, 0.62, '#f6efe6', g, cx); Ti.gpGate = { x: cx, z: R.z1 };
   // Die Villa: zwei Stockwerke, weiß mit rosa Fensterläden, rotes Ziegeldach, Balkon und Rampe
   const vx = cx, vz = R.z2 - 1.3, W = 3.4, D = 1.6, H1 = 0.6, H2 = 0.55;
   const wall = new THREE.MeshStandardMaterial({ color: '#fff6ee', map: TEX.planks, roughness: 0.8 }), trim = stdMat('#ff8fbf'), base = Ti.wood('#a0703f');
@@ -407,6 +416,7 @@ Ti.buildGP = function (scene) {
   Ti.hut(g, R.x1 + 1.1, R.z1 + 1.3, 0.4, '#d9a066', 0.9); Ti.hut(g, R.x2 - 1.1, R.z1 + 1.6, -0.5, '#f0e2c8', 0.85);
   Ti.tunnel(g, cx - 2.3, cz + 0.2, 0.6, 1.1, 0.17, '#c49a62'); Ti.tunnel(g, cx + 2.6, cz + 0.6, -0.3, 0.9, 0.16, '#9b7a52');
   { const br = new THREE.Group(); br.position.set(cx + 0.6, 0, cz - 2.2); g.add(br); for (let i = 0; i < 9; i++) { const u = i / 8, a = (u - 0.5) * 2.4; bx(0.12, 0.035, 0.45, Ti.wood('#b07d4a'), (u - 0.5) * 1.0, Math.cos(a / 2) * 0.22 - 0.02, 0, br).rotation.z = -a * 0.35; } }
+  addCol(vx - W / 2, vz - D / 2, vx + W / 2, vz + D / 2);
   Ti.gpRack = Ti.hayRack(g, vx - W / 2 - 0.55, vz - 0.2, Math.PI / 2);
   Ti.gpBowls = [Ti.bowl(g, cx - 0.8, cz - 0.3, '#ff8fbf'), Ti.bowl(g, cx - 0.35, cz - 0.6, '#8fd3ff')];
   Ti.gpBottle = Ti.bottle(g, R.x2 - 0.12, 0.42, cz + 1.0, -Math.PI / 2);
@@ -419,7 +429,7 @@ Ti.buildGP = function (scene) {
 Ti.buildRB = function (scene) {
   const R = Ti.RB, g = new THREE.Group(); scene.add(g); Ti.rbG = g; const cx = (R.x1 + R.x2) / 2, cz = (R.z1 + R.z2) / 2;
   flat(R.x1 + 0.1, R.z1 + 0.1, R.x2 - 0.1, R.z2 - 0.1, stdMat('#86c95f', { map: TEX.grass }), 0.015, 4, false);
-  Ti.pen(R, 1.05, '#7a5a3a', g);
+  Ti.pen(R, 1.05, '#7a5a3a', g, cx - 1.5); Ti.rbGate = { x: cx - 1.5, z: R.z1 };
   // Der Palast: Stelzenhaus mit zwei Etagen, grünem Dach, Ausguck-Turm und Rampe
   const px = cx + 1.0, pz = R.z2 - 1.6, W = 3.8, D = 1.9, legH = 0.6, H = 0.85;
   const wall = new THREE.MeshStandardMaterial({ color: '#f4ead8', map: TEX.planks, roughness: 0.8 }), dark = Ti.wood('#6b4a2e'), trim = stdMat('#3d8f5a');
@@ -449,6 +459,7 @@ Ti.buildRB = function (scene) {
   { const wt = new THREE.Group(); wt.position.set(cx - 1.5, 0, cz - 1.8); wt.rotation.y = 0.5; g.add(wt); const wm = stdMat('#9b7a52', { roughness: 1 }); for (let i = 0; i < 7; i++) { const ar = mesh(new THREE.TorusGeometry(0.32, 0.025, 5, 14, Math.PI), wm, wt, 0, 0, (i - 3) * 0.2, false); }
     for (let k = 0; k < 9; k++) { const a = k / 8 * Math.PI; const rod = mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.3, 4), wm, wt, Math.cos(a) * 0.32, Math.sin(a) * 0.32, 0, false); rod.rotation.x = Math.PI / 2; } }
   for (const [x, z, h] of [[cx + 2.6, cz - 2.0, 0.25], [cx + 3.4, cz - 1.4, 0.45], [cx + 2.2, cz - 0.6, 0.15]]) bx(0.7, h, 0.7, Ti.wood('#c49a62'), x, h / 2, z, g);
+  addCol(px - W / 2, pz - D / 2, px + W / 2, pz + D / 2);
   Ti.rbRack = Ti.hayRack(g, R.x1 + 0.55, cz - 1.5, Math.PI / 2);
   Ti.rbBowls = [Ti.bowl(g, cx - 0.2, cz - 3.2, '#ffd23f'), Ti.bowl(g, cx + 0.3, cz - 3.4, '#7fe0c4')];
   Ti.rbBottle = Ti.bottle(g, R.x2 - 0.12, 0.55, cz - 1.0, -Math.PI / 2);
@@ -461,7 +472,7 @@ Ti.build = function (scene) {
   if (Ti.built) return; Ti.built = true;
   // Weg von der Hofeinfahrt zu den Tieren
   flat(-34, 64.2, -5, 65.8, stdMat('#c4b59a', { map: TEX.gravel }), 0.025, 4, false);
-  Ti.buildGP(scene); Ti.buildRB(scene);
+  Ti.buildGP(scene); Ti.buildRB(scene); try { Mist.buildCorner(scene); } catch (e) { console.error('Gerätecke', e); }
   Ti.CAT_DATA.forEach((d, i) => { const c = new Cat(d, i * 3.7 + 1); c.g.position.copy(Ti.CAT_SPOTS[i * 3 % Ti.CAT_SPOTS.length]); c.g.rotation.y = rand(6.28); c.state = i % 2 ? 'lie' : 'sit'; scene.add(c.g); Ti.cats.push(c); });
 };
 
@@ -472,8 +483,9 @@ Ti.update = function (dt, focus) {
   if (!Ti.built) return; Ti.t += dt; const fx = focus.x, fz = focus.z;
   const show = (o, p, far) => { const d = dist2(p.x, p.z, fx, fz); const vis = d < far; if (o.g.visible !== vis) o.g.visible = vis; if (vis) { const sh = d < 22; if (o._sh !== sh) { o._sh = sh; Ti.setShells(o.g, sh); } } return vis; };
   const gpNear = dist2(-43.5, 73, fx, fz) < 60, rbNear = dist2(-28.5, 73.5, fx, fz) < 60; Ti.near = dist2(-43.5, 73, fx, fz) < 10;
-  Ti.gp.forEach(a => { if (gpNear && show(a, a.g.position.clone().add(Ti.gpG.position), 45)) a.update(dt, Ti.GP, Ti.gpAvoid); });
-  Ti.rb.forEach(a => { if (rbNear && show(a, a.g.position, 45)) a.update(dt, Ti.RB, Ti.rbAvoid); });
+  (Ti.gates || []).forEach(G2 => { const pp = Game.player.pos, open = dist2(pp.x, pp.z, G2.x, G2.z) < 2.4 && Game.player.mode === 'walk'; G2.a += ((open ? -1.75 : 0) - G2.a) * Math.min(1, dt * 5); G2.pv.rotation.y = G2.a; });
+  Ti.gp.forEach(a => { if (a === Ti.held) return; if (gpNear && show(a, a.g.position.clone().add(Ti.gpG.position), 45)) a.update(dt, Ti.GP, Ti.gpAvoid); });
+  Ti.rb.forEach(a => { if (a === Ti.held) return; if (rbNear && show(a, a.g.position, 45)) a.update(dt, Ti.RB, Ti.rbAvoid); });
   Ti.cats.forEach(c => { if (show(c, c.g.position, 55)) c.update(dt); });
   // Hof-Ansicht des Tierbereichs: Heu, Wasser, Schmutz, Futter zeigen den Pflegezustand
   const f = Game.f || {};
@@ -493,6 +505,11 @@ Ti.FOOD = {
 Ti.marker = function (p, col = '#ffe07a') { const m = mesh(new THREE.SphereGeometry(0.16, 12, 10), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.55, depthWrite: false }), Game.scene, p.x, p.y, p.z, false); return m; };
 Ti.care = function (kind) {
   if (G.mode !== 'play' || Tasks.cur || UI.modalOpen) return;
+  if (Ti.held) { UI.toast(`Setz ${Ti.held.name} erst wieder ab 🐹`); return; }
+  if (!Game.f[(kind === 'meeri' ? 'meeri' : 'hase') + 'Clean']) {
+    if (!Game.has('schippe') || !Game.has('schubkarre')) { UI.toast('Zum Ausmisten brauchst du 🪏 Schippe, Sack & 🛒 Schubkarre – die findest du in der <b>Gerätecke</b> zwischen den Ställen!', 4500); Game.freeGoal = { p: Mist.cornerP.clone(), t: '🪏 Zur Gerätecke' }; return; }
+    if (Game.p.karre && Game.p.karre !== 'leer') { UI.toast(Game.p.karre === 'sack' ? 'Bring erst den vollen Sack zum Komposthaufen! 🌱' : 'Deine Schubkarre ist noch voll – erst am Misthaufen ausleeren!', 3500); return; }
+  }
   const gp = kind === 'meeri', f = Game.f, pre = gp ? 'meeri' : 'hase', who = gp ? 'Meerschweinchen' : 'Kaninchen', R = gp ? Ti.GP : Ti.RB;
   const dirt = gp ? Ti.gpDirt : Ti.rbDirt, rack = gp ? Ti.gpRack : Ti.rbRack, bowls = gp ? Ti.gpBowls : Ti.rbBowls, bottle = gp ? Ti.gpBottle : Ti.rbBottle, animals = gp ? Ti.gp : Ti.rb;
   const parentPos = o => o.getWorldPosition(new THREE.Vector3());
@@ -500,8 +517,7 @@ Ti.care = function (kind) {
   const center = V((R.x1 + R.x2) / 2, (R.z1 + R.z2) / 2, 0.3);
   const steps = [];
   // 1) ausmisten
-  steps.push(next => { const objs = dirt.map(d => { const m = Ti.marker(parentPos(d).setY(0.12), '#c8a46a'); return { obj: m, onTap: () => { Game.scene.remove(m); d.visible = false; } }; });
-    Tasks.tapObjects(`🧹 ${who}-Stall sauber machen`, 'Tippe auf die schmutzigen Stellen und nimm die alte Einstreu raus!', objs, center, () => { f[pre + 'Clean'] = true; next(); }); cam(center, 7); });
+  if (!f[pre + 'Clean']) steps.push(next => Mist.small(kind, next));
   // 2) frisches Heu
   steps.push(next => { const m = Ti.marker(parentPos(rack).setY(0.4), '#ffe07a'); Tasks.tapObjects('🌾 Frisches Heu', 'Tippe auf die Heuraufe und füll sie mit duftendem Heu!', [{ obj: m, onTap: () => { Game.scene.remove(m); rack.hay.visible = true; } }], parentPos(rack), () => { f[pre + 'Hay'] = true; next(); }); cam(parentPos(rack), 3.5); });
   // 3) Gemüse richtig aussuchen

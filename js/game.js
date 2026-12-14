@@ -328,6 +328,7 @@ Game.setupInput = function () {
     pd = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t0: performance.now(), mode: 'cam', id: e.pointerId };
     if (T && T.kind === 'steps') { if (Tasks.stepDown(e.clientX, e.clientY)) pd.mode = 'sdrag'; return; }
     if (T && T.kind === 'tap') { Tasks.tapAt(e.clientX, e.clientY); return; }
+    if (T && T.kind === 'scoop') { Tasks.scoopDown(e.clientX, e.clientY); pd.mode = 'scoop'; return; }
     if (T && T.kind === 'groom' && T.tool === 'hufkratzer' && T.lifted == null) { Tasks.tapLeg(e.clientX, e.clientY); return; }
     if (T && T.kind === 'groom' && T.tool) {
       const tool = DATA.tools.find(x => x.id === T.tool);
@@ -360,6 +361,7 @@ Game.setupInput = function () {
     }
     else if (pd.mode === 'rub') Tasks.rub(e.clientX, e.clientY, dx, dy);
     else if (pd.mode === 'sdrag') Tasks.stepMove(dx, dy);
+    else if (pd.mode === 'scoop') Tasks.scoopMove(e.clientX, e.clientY);
     else if (pd.mode === 'cam') rotateCam(dx, dy);
   });
   const up = e => {
@@ -371,6 +373,7 @@ Game.setupInput = function () {
       if (pd.mode === 'walk' && dt2 < 380 && Math.abs(fy) > 50 && Math.abs(fy) > Math.abs(fx) * 1.3) flickGait(fy < 0);
       if (pd.mode === 'walk') stopWalk();
       if (pd.mode === 'sdrag') Tasks.stepUp();
+      if (pd.mode === 'scoop') Tasks.scoopUp();
       pd = null;
     }
   };
@@ -417,8 +420,8 @@ Game.placeBeside = function (h, d) {
 };
 
 // ---------- Reiten ----------
-// Vor jedem Aufsitzen: Steigbügel auf die richtige Länge schnallen (Arm-Regel)
-Game.mount = function (act, dur) {
+// Beim Satteln: Steigbügel auf die richtige Länge schnallen (Arm-Regel)
+Game.stirrupModal = function (onOk, okLabel, laterLabel, onLater) {
   const off = [0, 0].map(() => pick([-3, -2, -1, 1, 2, 3])); if (Math.random() < 0.2) off[randi(0, 1)] = 0;
   const side = (i) => { const o = off[i], ok = o === 0, ironY = 150 + o * 11, hole = 3 - o;
     const holes = Array.from({ length: 7 }, (_, k) => `<circle cx="75" cy="${34 + k * 9}" r="2.6" fill="${k === hole ? '#c9c9c9' : '#2a1a10'}"/>`).join('');
@@ -434,16 +437,20 @@ Game.mount = function (act, dur) {
       <div class="ch"><button class="chc" data-s="${i}" data-d="-1">⬆️ kürzer</button><button class="chc" data-s="${i}" data-d="1">⬇️ länger</button></div>
       <div class="stbok ${ok ? 'on' : ''}">${ok ? '✔ passt genau!' : o > 0 ? '↕️ zu lang' : '↕️ zu kurz'}</div></div>`; };
   const render = card => {
-    card.querySelector('.mbody').innerHTML = `<p>Bevor du aufsitzt, stellst du die Steigbügel ein – das muss man <b>jedes Mal</b> machen! 🏇</p>
+    card.querySelector('.mbody').innerHTML = `<p>Jetzt stellst du die Steigbügel auf deine Länge ein – das muss man nach dem Satteln <b>jedes Mal</b> machen! 🏇</p>
       <p class="hint">So geht's: Fingerspitzen an die Schnalle oben am Sattel legen, Arm ausstrecken und den Bügel zur Achsel ziehen. Der Bügel soll genau bis unter die Achsel reichen.</p>
       <div class="stbrow">${side(0)}${side(1)}</div>`;
     card.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const i = +b.dataset.s; off[i] = clamp(off[i] + +b.dataset.d, -4, 4); UI.sfx('click'); if (!off[0] && !off[1]) UI.sfx('ok'); render(card); });
   };
-  UI.modal({ title: '🪢 Steigbügel einstellen', wide: true, onOpen: render, buttons: [{ label: 'Aufsitzen! 🐴', cls: 'pink', fn: () => {
+  UI.modal({ title: '🪢 Steigbügel einstellen', wide: true, onOpen: render, buttons: [{ label: okLabel || 'Passt! ✔', cls: 'pink', fn: () => {
     if (off[0] || off[1]) { UI.toast(`Die Bügel passen noch nicht: ${off.map((o, i) => o ? (i ? 'rechts ' : 'links ') + (o > 0 ? 'zu lang' : 'zu kurz') : '').filter(Boolean).join(', ')} 🙂`, 3500); return true; }
     if (!Game.f.stirrupsOk) { Game.f.stirrupsOk = true; Game.stars(1, 'Steigbügel richtig eingestellt! 🪢'); }
-    Game.player.person.stirrupLen = 0; Game._mountNow(act, dur);
-  } }, { label: 'Doch nicht', cls: 'gray' }] });
+    Game.player.person.stirrupLen = 0; setTimeout(onOk, 0);
+  } }, { label: laterLabel || 'Später', cls: 'gray', fn: () => { if (onLater) setTimeout(onLater, 0); } }] });
+};
+Game.mount = function (act, dur) {
+  if (Game.hs.stirrupsSet) { Game.player.person.stirrupLen = 0; Game._mountNow(act, dur); return; }
+  Game.stirrupModal(() => { Game.hs.stirrupsSet = true; Game._mountNow(act, dur); }, 'Aufsitzen! 🐴', 'Doch nicht');
 };
 Game._mountNow = function (act, dur) {
   const h = Game.horse, person = Game.player.person; Game.hs.where = 'ridden'; Game.player.mode = 'ride';
@@ -792,11 +799,11 @@ Game.horseActions = function (add) {
       if (afterRide) Tasks.groom(h, ['hoof', 'sweat', 'tangle'], 'Nach dem Reiten: Hufe, Schweiß & Mähne', () => { f.afterCare = true; f.sweaty = false; });
       else Tasks.groom(h, ['mud', 'dust', 'legmud', 'tangle', 'face'].concat(f.boxHoof ? [] : ['hoof']), `${h.look.name} putzen`, () => { f.groomedPre = true; f.boxHoof = true; });
     }, (!f.groomedPre || afterRide) && !g.saddle && !g.bridle ? 'pink' : '');
-    if (!g.saddle && Game.pending().length) add('🏇', 'Satteln', () => { if (!f.groomedPre) { UI.toast('Erst putzen, dann satteln! 🧽'); return; } if (!Game.need(['sattel', 'satteldecke'], 'die sind in der Sattelkammer')) return; Tasks.steps(h, '🏇 Satteln', STEP.saddleOn(h), () => { Game.take('sattel'); Game.take('satteldecke'); }); }, f.groomedPre ? 'pink' : '');
+    if (!g.saddle && Game.pending().length) add('🏇', 'Satteln', () => { if (!f.groomedPre) { UI.toast('Erst putzen, dann satteln! 🧽'); return; } if (!Game.need(['sattel', 'satteldecke'], 'die sind in der Sattelkammer')) return; Tasks.steps(h, '🏇 Satteln', STEP.saddleOn(h), () => { Game.take('sattel'); Game.take('satteldecke'); hs.stirrupsSet = false; Game.stirrupModal(() => { hs.stirrupsSet = true; Game.save(); UI._actSig = ''; UI.toast(hs.gear.bridle ? '🪢 Die Steigbügel passen – jetzt kannst du aufsitzen! 🐴' : '🪢 Die Steigbügel passen! Jetzt noch auftrensen, dann kannst du aufsitzen. 🔗', 4000); }, 'Fertig eingestellt ✔', 'Später'); }); }, f.groomedPre ? 'pink' : '');
     if (!g.bridle && Game.pending().length) add('🔗', 'Auftrensen', () => { if (!f.groomedPre) { UI.toast('Erst putzen! 🧽'); return; } if (!Game.need(['trense'], 'die ist in der Sattelkammer')) return; Tasks.steps(h, '🔗 Auftrensen', STEP.bridleOn(h), () => { Game.take('trense'); Game.give('halfter'); }); }, f.groomedPre ? 'pink' : '');
     if (g.saddle && g.bridle) add('🐴', 'Aufsitzen', () => Tasks.chooseRide((act, dur) => Game.mount(act, dur)), 'pink');
-    if (g.saddle && !Game.pending().length) add('🏇', 'Absatteln', () => Tasks.steps(h, '🏇 Absatteln', STEP.saddleOff(h), () => { Game.give('sattel'); Game.give('satteldecke'); }), 'pink');
-    else if (g.saddle) add('🏇', 'Absatteln', () => Tasks.steps(h, '🏇 Absatteln', STEP.saddleOff(h), () => { Game.give('sattel'); Game.give('satteldecke'); }));
+    if (g.saddle && !Game.pending().length) add('🏇', 'Absatteln', () => Tasks.steps(h, '🏇 Absatteln', STEP.saddleOff(h), () => { Game.give('sattel'); Game.give('satteldecke'); hs.stirrupsSet = false; }), 'pink');
+    else if (g.saddle) add('🏇', 'Absatteln', () => Tasks.steps(h, '🏇 Absatteln', STEP.saddleOff(h), () => { Game.give('sattel'); Game.give('satteldecke'); hs.stirrupsSet = false; }));
     if (f.rode && !g.saddle && !g.bridle && !g.blanket) add('🟫', 'Abschwitzdecke auflegen', () => Tasks.steps(h, '🟫 Abschwitzdecke auflegen', STEP.coolerOn(h), () => { f.cooler = true; UI.toast(`So kühlt ${h.look.name} langsam ab und erkältet sich nicht.`); }), afterRideCool(f) ? 'pink' : '');
     if (g.blanket && g.cooler) add('🟫', 'Abschwitzdecke abnehmen', () => Tasks.steps(h, '🟫 Abschwitzdecke abnehmen', STEP.coolerOff(h), () => { }));
     if (g.bridle && !g.saddle) add('🔗', 'Abtrensen', () => Tasks.steps(h, '🔗 Abtrensen', STEP.bridleOff(h), () => { Game.give('trense'); Game.take('halfter'); }), 'pink');
@@ -977,9 +984,9 @@ Game.loop = function () {
       const swimming = World.inPond(pl.pos.x, pl.pos.z, 0.6);
       const sp = (pl.bike ? (run ? 11 : 7.5) : swimming ? 2.2 : run ? 5.6 : 3.4) * Math.min(1, ml); pl.pos.x += mx / ml * sp * dt; pl.pos.z += mz / ml * sp * dt; World.collide(pl.pos, 0.33);
       person.group.rotation.y += angDiff(person.group.rotation.y, Math.atan2(mx, mz)) * Math.min(1, dt * 10); person.speed = sp;
-      person.anim = Game.has('schubkarre') ? 'walkcarry' : Game.has('eimer') ? 'walkbucket' : (hs.where === 'led' || Game.leadingExtra) ? 'walklead' : 'walk';
+      person.anim = (typeof Ti !== 'undefined' && Ti.held) ? 'walkhold' : Game.has('schubkarre') ? 'walkcarry' : Game.has('eimer') ? 'walkbucket' : (hs.where === 'led' || Game.leadingExtra) ? 'walklead' : 'walk';
       if (swimming) person.anim = 'swim';
-    } else if (!(Game.drinkT > 0)) person.anim = World.inPond(pl.pos.x, pl.pos.z, 0.6) ? 'swim' : Game.has('schubkarre') ? 'carry' : Game.has('eimer') ? 'bucket' : 'idle';
+    } else if (!(Game.drinkT > 0)) person.anim = World.inPond(pl.pos.x, pl.pos.z, 0.6) ? 'swim' : (typeof Ti !== 'undefined' && Ti.held) ? 'hold' : Game.has('schubkarre') ? 'carry' : Game.has('eimer') ? 'bucket' : 'idle';
     const inW = World.inPond(pl.pos.x, pl.pos.z, 0.6); const gy = World.groundY(pl.pos.x, pl.pos.z); pl.pos.y += ((inW ? -1.12 : gy) - pl.pos.y) * Math.min(1, dt * (gy > 0 ? 12 : 5));
     if (inW && !Game.wasSwim) { UI.sfx('ok'); Game.sparkle(pl.pos.clone().setY(0.3)); UI.toast('💦 Platsch! Du schwimmst!'); if (!Game.f.swim) { Game.f.swim = true; Game.stars(1, 'Schwimmen am Wasserfall!'); } }
     Game.wasSwim = inW;
@@ -1019,7 +1026,7 @@ Game.loop = function () {
   Game.updateKite(dt); Game.updateWeather(dt); Game.updateLight(); Adv.update(dt, focus); Game.updateTrailer(dt); Game.updateJumps(dt); Game.updateFx(dt); Game.updateFarts(dt);
   if (play && pl.mode === 'ride') Game.updateActivity(dt); else if (Game.teach) Game.updateTeach(dt); else if (!Game.rideAct) $('lessonbox').style.display = 'none';
   // Box-Aussehen
-  const ob = World.ownBox, f = Game.f; ob.manure.visible = !f.mucked || (Tasks.cur && Tasks.cur.kind === 'tap'); if (!(Tasks.cur && Tasks.cur.kind === 'tap')) { ob.manure.children.forEach(m => m.visible = !f.mucked); ob.hay.visible = !!(f.morningFed || f.hayIn || f.eveningFed); ob.straw.visible = !(f.mucked && !f.bedded); }
+  const ob = World.ownBox, f = Game.f; const tk = Tasks.cur && (Tasks.cur.kind === 'tap' || Tasks.cur.kind === 'scoop'); ob.manure.visible = !f.mucked || tk; if (!tk) { ob.manure.children.forEach(m => m.visible = !f.mucked); ob.hay.visible = !!(f.morningFed || f.hayIn || f.eveningFed); ob.straw.visible = !(f.mucked && !f.bedded); }
   // Kamera
   Game.updateCamera(dt, focus);
   // Pfeil & HUD

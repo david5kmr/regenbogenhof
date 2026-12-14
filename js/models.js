@@ -1151,6 +1151,10 @@ class Person {
     else if (a === 'swim') { const q = Math.sin(this.t * 3.2); t.lh = [q * 0.35, -q * 0.35]; t.kn = [0.4 + q * 0.2, 0.4 - q * 0.2]; t.sh = [-1.35 + q * 0.35, -1.35 + q * 0.35]; t.shz = [0.5 + Math.cos(this.t * 3.2) * 0.45, -0.5 - Math.cos(this.t * 3.2) * 0.45]; t.el = [-0.6, -0.6]; }
     else if (a === 'sitground') { t.lh = [-1.45, -1.45]; t.lz = [0.12, -0.12]; t.kn = [0.35, 0.35]; t.sh = [0.35, 0.35]; t.shz = [0.25, -0.25]; t.el = [-0.2, -0.2]; }
     else if (a === 'lie') { t.lh = [-0.05, -0.05]; t.lz = [0.08, -0.08]; t.kn = [0.1, 0.1]; t.sh = [-2.6, -2.6]; t.shz = [0.3, -0.3]; t.el = [-1.2, -1.2]; }
+    if (a === 'hold' || a === 'walkhold') { // Tier im Arm: Unterarme waagerecht vor dem Bauch, Hände zueinander
+      if (a === 'walkhold') { this.walkPhase += dt * (2 + this.speed * 2.2); const s = Math.sin(this.walkPhase), amp = 0.4; t.lh = [s * amp, -s * amp]; t.kn = [Math.max(0, -Math.cos(this.walkPhase)) * amp * 1.4, Math.max(0, Math.cos(this.walkPhase)) * amp * 1.4]; }
+      t.sh = [-0.35, -0.35]; t.shz = [-0.12, 0.12]; t.el = [-1.45, -1.45];
+    }
     if (a === 'walkcarry') {
       this.walkPhase += dt * (2 + this.speed * 2.2); const s = Math.sin(this.walkPhase), amp = 0.45;
       t.lh = [s * amp, -s * amp]; t.kn = [Math.max(0, -Math.cos(this.walkPhase)) * amp * 1.4, Math.max(0, Math.cos(this.walkPhase)) * amp * 1.4]; t.sh = [-0.7, -0.7]; t.el = [-0.3, -0.3];
@@ -1175,7 +1179,7 @@ class Person {
       A[i].sh.rotation.x += (t.sh[i] - A[i].sh.rotation.x) * k; A[i].sh.rotation.z += (t.shz[i] - A[i].sh.rotation.z) * k;
       A[i].el.rotation.x += (t.el[i] - A[i].el.rotation.x) * k;
     }
-    const idle = a === 'idle' || a === 'lead' || a === 'carry';
+    const idle = a === 'idle' || a === 'lead' || a === 'carry' || a === 'hold';
     this.lookT = (this.lookT || 0) - dt; if (this.lookT < 0) { this.lookT = rand(2, 6); this.lookY = idle ? rand(-0.5, 0.5) : rand(-0.15, 0.15); this.lookX = rand(-0.1, 0.12); }
     this.head.rotation.y += ((this.lookY || 0) - this.head.rotation.y) * Math.min(1, dt * 3); this.head.rotation.x += ((this.lookX || 0) - this.head.rotation.x) * Math.min(1, dt * 3);
     if (idle) { const sw = Math.sin(this.t * 0.6) * 0.03; L[0].hip.rotation.z += sw * 0.3; L[1].hip.rotation.z += sw * 0.3; }

@@ -377,7 +377,7 @@ Tasks.chooseRide = function (cb) {
     card.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { choice = b.dataset.c; UI.sfx('click'); render(card); });
     card.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { dur = +b.dataset.m; UI.sfx('click'); render(card); });
   };
-  UI.modal({ title: '🏇 Aufsitzen', wide: true, onOpen: render, buttons: [{ label: 'Aufsitzen! 🐴', cls: 'pink', fn: () => cb(choice === 'frei' ? null : choice, dur) }, { label: 'Doch nicht', cls: 'gray' }] });
+  UI.modal({ title: '🏇 Aufsitzen', wide: true, onOpen: render, buttons: [{ label: 'Aufsitzen! 🐴', cls: 'pink', fn: () => { const c = choice === 'frei' ? null : choice, d = dur; setTimeout(() => cb(c, d), 0); } }, { label: 'Doch nicht', cls: 'gray' }] });
 };
 
 // ---------- Die Figur putzt wirklich: sie geht dorthin, wo du putzt, und hält das Putzzeug in der Hand ----------
