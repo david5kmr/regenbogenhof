@@ -204,13 +204,13 @@ const STEP = {
   ],
   saddleOn: h => [
     { t: 'Satteldecke auf den Rücken legen', item: 'die Satteldecke', icon: '🟦', where: 'auf den Rücken', part: 'body', p: [0, h.backY + 0.05, 0.15], apply: () => h.setGear({ pad: true }) },
-    { t: 'Sattel vorsichtig draufsetzen', item: 'den Sattel', icon: '🏇', where: 'auf die Satteldecke', part: 'body', p: [0, h.backY + 0.15, 0.1], apply: () => h.setGear({ saddle: true }) },
+    { t: 'Sattel vorsichtig draufsetzen', item: 'den Sattel', icon: '🏇', where: 'auf die Satteldecke', part: 'body', p: [0, h.backY + 0.15, 0.1], apply: () => { h.stirrupsUp = true; h.setGear({ saddle: true }); } },
     { t: 'Sattelgurt unter dem Bauch durchholen', part: 'body', p: [0, h.bodyY - 0.45, 0.42], pitch: 0.05 },
     { t: 'Gurt Loch für Loch festziehen', part: 'body', p: [0.45 * h.bF, h.bodyY - 0.1, 0.42], taps: 3 },
-    { t: 'Steigbügel runterlassen', part: 'body', p: [0.48 * h.bF, h.bodyY - 0.15, 0.25] },
+    { t: 'Steigbügel runterlassen', part: 'body', p: [0.48 * h.bF, h.bodyY - 0.15, 0.25], apply: () => { h.stirrupsUp = false; } },
   ],
   saddleOff: h => [
-    { t: 'Steigbügel hochziehen', part: 'body', p: [0.48 * h.bF, h.bodyY - 0.15, 0.25] },
+    { t: 'Steigbügel hochziehen', part: 'body', p: [0.48 * h.bF, h.bodyY - 0.15, 0.25], apply: () => { h.stirrupsUp = true; } },
     { t: 'Sattelgurt aufmachen', part: 'body', p: [0.45 * h.bF, h.bodyY - 0.1, 0.42] },
     { t: 'Sattel abnehmen', part: 'body', p: [0, h.backY + 0.15, 0.1], apply: () => h.setGear({ saddle: false }) },
     { t: 'Satteldecke abnehmen', part: 'body', p: [0, h.backY + 0.05, 0.15], apply: () => h.setGear({ pad: false }) },

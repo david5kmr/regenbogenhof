@@ -201,3 +201,9 @@ table.rank tr.me td { background:#fff3c2; font-weight:700; }
 .hwin { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .hwf { display: flex; flex-wrap: wrap; gap: 5px; width: 100%; }
 .hwin input { flex: 1; min-width: 180px; font-size: 17px; padding: 8px 10px; border-radius: 10px; border: 2px solid #c8b8e8; font-family: 'Comic Sans MS', 'Chalkboard SE', cursive; }
+/* Steigbügel einstellen */
+.stbrow { display:flex; gap:18px; justify-content:center; flex-wrap:wrap; }
+.stb { background:#fff8ef; border-radius:16px; padding:10px 12px; text-align:center; box-shadow:0 2px 8px rgba(0,0,0,.08); }
+.stb svg { display:block; margin:6px auto; }
+.stbok { margin-top:6px; font-weight:800; color:#d8457f; }
+.stbok.on { color:#2f9a45; }

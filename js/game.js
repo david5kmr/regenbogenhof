@@ -62,7 +62,7 @@ Game.login = function (name, isNew) {
   if (isNew) { const p = Game.newProfile(name); UI.showCreator(p, p2 => Game.start(p2, true), Game.renderer); }
   else Game.start(UI.loadAll()[name], false);
 };
-Game.save = function () { const p = Game.p; if (!p) return; const pp = Adv.away() ? (Adv.homePos || World.P.spawn) : Game.player.mode === 'ride' ? Game.horse.pos : Game.player.pos; p.pos = { x: pp.x, z: pp.z }; p.lastPlay = Date.now(); const all = UI.loadAll(); all[p.name] = p; UI.saveAll(all); };
+Game.save = function () { const p = Game.p; if (!p) return; const pp = Adv.away() ? (Adv.homePos || World.P.spawn) : Game.player.mode === 'ride' ? Game.horse.pos : Game.player.mode === 'volti' ? (Game.voltiFocus || World.P.spawn) : Game.player.pos; p.pos = { x: pp.x, z: pp.z }; p.lastPlay = Date.now(); const all = UI.loadAll(); all[p.name] = p; UI.saveAll(all); };
 Object.defineProperty(Game, 'f', { get() { return Game.p.d.f; } });
 Object.defineProperty(Game, 'hs', { get() { return Game.p.hs; } });
 Game.phaseName = () => Game.p.phase;
@@ -417,7 +417,35 @@ Game.placeBeside = function (h, d) {
 };
 
 // ---------- Reiten ----------
+// Vor jedem Aufsitzen: Steigbügel auf die richtige Länge schnallen (Arm-Regel)
 Game.mount = function (act, dur) {
+  const off = [0, 0].map(() => pick([-3, -2, -1, 1, 2, 3])); if (Math.random() < 0.2) off[randi(0, 1)] = 0;
+  const side = (i) => { const o = off[i], ok = o === 0, ironY = 150 + o * 11, hole = 3 - o;
+    const holes = Array.from({ length: 7 }, (_, k) => `<circle cx="75" cy="${34 + k * 9}" r="2.6" fill="${k === hole ? '#c9c9c9' : '#2a1a10'}"/>`).join('');
+    return `<div class="stb"><b>${i === 0 ? 'Linker' : 'Rechter'} Bügel</b>
+      <svg viewBox="0 0 150 205" width="150" height="205">
+        <rect x="18" y="8" width="114" height="112" rx="26" fill="#7a4a24"/><rect x="26" y="16" width="98" height="96" rx="20" fill="none" stroke="#a8743f" stroke-dasharray="4 3"/>
+        <rect x="68" y="6" width="14" height="${ironY - 10}" rx="3" fill="#3a2414"/>${holes}
+        <rect x="64" y="${30 + hole * 9}" width="22" height="10" rx="2" fill="none" stroke="#d8d8d8" stroke-width="2.5"/>
+        <path d="M52 ${ironY} Q75 ${ironY - 38} 98 ${ironY}" fill="none" stroke="#c7c9cf" stroke-width="5"/><rect x="50" y="${ironY - 2}" width="50" height="7" rx="2" fill="#c7c9cf"/><rect x="54" y="${ironY}" width="42" height="3" fill="#333"/>
+        <line x1="8" y1="150" x2="142" y2="150" stroke="${ok ? '#3cb84a' : '#ff5fa2'}" stroke-width="2" stroke-dasharray="5 4"/><text x="8" y="146" font-size="11" fill="#555">Achsel</text>
+        <path d="M75 ${30 + hole * 9} L75 150" stroke="#f3c9a3" stroke-width="9" stroke-linecap="round" opacity="0.55"/>
+      </svg>
+      <div class="ch"><button class="chc" data-s="${i}" data-d="-1">⬆️ kürzer</button><button class="chc" data-s="${i}" data-d="1">⬇️ länger</button></div>
+      <div class="stbok ${ok ? 'on' : ''}">${ok ? '✔ passt genau!' : o > 0 ? '↕️ zu lang' : '↕️ zu kurz'}</div></div>`; };
+  const render = card => {
+    card.querySelector('.mbody').innerHTML = `<p>Bevor du aufsitzt, stellst du die Steigbügel ein – das muss man <b>jedes Mal</b> machen! 🏇</p>
+      <p class="hint">So geht's: Fingerspitzen an die Schnalle oben am Sattel legen, Arm ausstrecken und den Bügel zur Achsel ziehen. Der Bügel soll genau bis unter die Achsel reichen.</p>
+      <div class="stbrow">${side(0)}${side(1)}</div>`;
+    card.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const i = +b.dataset.s; off[i] = clamp(off[i] + +b.dataset.d, -4, 4); UI.sfx('click'); if (!off[0] && !off[1]) UI.sfx('ok'); render(card); });
+  };
+  UI.modal({ title: '🪢 Steigbügel einstellen', wide: true, onOpen: render, buttons: [{ label: 'Aufsitzen! 🐴', cls: 'pink', fn: () => {
+    if (off[0] || off[1]) { UI.toast(`Die Bügel passen noch nicht: ${off.map((o, i) => o ? (i ? 'rechts ' : 'links ') + (o > 0 ? 'zu lang' : 'zu kurz') : '').filter(Boolean).join(', ')} 🙂`, 3500); return true; }
+    if (!Game.f.stirrupsOk) { Game.f.stirrupsOk = true; Game.stars(1, 'Steigbügel richtig eingestellt! 🪢'); }
+    Game.player.person.stirrupLen = 0; Game._mountNow(act, dur);
+  } }, { label: 'Doch nicht', cls: 'gray' }] });
+};
+Game._mountNow = function (act, dur) {
   const h = Game.horse, person = Game.player.person; Game.hs.where = 'ridden'; Game.player.mode = 'ride';
   mount(person, h); Game.rideAct = act; Game.rideDur = dur; Game.ride = { gait: 'halt', speed: 0 }; Game.soloT = 0; Game.soloReady = false; Game.rideT = 0;
   Game.f.rode = true; Game.f.afterCare = false; Game.cam.dist = 9; UI.sfx('neigh');
@@ -629,7 +657,10 @@ Game.refreshCarry = function () {
   const c = Game.player && Game.player.person.carry; if (!c) return; while (c.children.length) c.remove(c.children[0]);
   if (Game.has('schubkarre')) { const w = makeWheelbarrow(); w.position.set(0, 0, 0.75); w.rotation.y = Math.PI; w.loadMist.visible = Game.p.karre === 'mist'; w.loadStroh.visible = Game.p.karre === 'stroh'; c.add(w); if (Game.has('mistgabel')) { const f = makePitchfork(); f.position.set(0.2, 0.5, 0.9); f.rotation.x = -1.1; c.add(f); } }
   else if (Game.has('mistgabel')) { const f = makePitchfork(); f.position.set(-0.3, 0, 0.1); f.rotation.x = 0.2; c.add(f); }
-  if (Game.has('eimer')) { const b = makeBucket(Game.p.tack.kit); b.position.set(-0.28, 0.35, 0.1); c.add(b); }
+  if (Game._handBucket && Game._handBucket.parent) Game._handBucket.parent.remove(Game._handBucket); Game._handBucket = null;
+  if (Game.has('eimer')) { const b = makeBucket(Game.p.tack.kit);
+    if (Game.has('schubkarre')) { b.position.set(-0.28, 0.35, 0.1); c.add(b); }
+    else { b.scale.setScalar(0.82); b.position.set(0.012, -0.262, -0.02); Game.player.person.arms[0].hand.add(b); Game._handBucket = b; } } // Eimer am Henkel in der linken Hand
   if (Game.has('sattel')) { const s = mesh(new THREE.SphereGeometry(0.22, 10, 6, 0, 6.3, 0, 1.6), stdMat(Game.p.tack.saddle), c, 0.3, 0.95, 0.05); s.scale.set(0.8, 0.5, 1); }
   if (Game.has('putzkasten')) mesh(new THREE.BoxGeometry(0.35, 0.2, 0.22), stdMat(Game.p.tack.kit), c, -0.3, 0.55, 0.12);
   Game.renderInv();
@@ -946,9 +977,9 @@ Game.loop = function () {
       const swimming = World.inPond(pl.pos.x, pl.pos.z, 0.6);
       const sp = (pl.bike ? (run ? 11 : 7.5) : swimming ? 2.2 : run ? 5.6 : 3.4) * Math.min(1, ml); pl.pos.x += mx / ml * sp * dt; pl.pos.z += mz / ml * sp * dt; World.collide(pl.pos, 0.33);
       person.group.rotation.y += angDiff(person.group.rotation.y, Math.atan2(mx, mz)) * Math.min(1, dt * 10); person.speed = sp;
-      person.anim = Game.has('schubkarre') || Game.has('eimer') ? 'walkcarry' : (hs.where === 'led' || Game.leadingExtra) ? 'walklead' : 'walk';
+      person.anim = Game.has('schubkarre') ? 'walkcarry' : Game.has('eimer') ? 'walkbucket' : (hs.where === 'led' || Game.leadingExtra) ? 'walklead' : 'walk';
       if (swimming) person.anim = 'swim';
-    } else if (!(Game.drinkT > 0)) person.anim = World.inPond(pl.pos.x, pl.pos.z, 0.6) ? 'swim' : Game.has('schubkarre') ? 'carry' : 'idle';
+    } else if (!(Game.drinkT > 0)) person.anim = World.inPond(pl.pos.x, pl.pos.z, 0.6) ? 'swim' : Game.has('schubkarre') ? 'carry' : Game.has('eimer') ? 'bucket' : 'idle';
     const inW = World.inPond(pl.pos.x, pl.pos.z, 0.6); const gy = World.groundY(pl.pos.x, pl.pos.z); pl.pos.y += ((inW ? -1.12 : gy) - pl.pos.y) * Math.min(1, dt * (gy > 0 ? 12 : 5));
     if (inW && !Game.wasSwim) { UI.sfx('ok'); Game.sparkle(pl.pos.clone().setY(0.3)); UI.toast('💦 Platsch! Du schwimmst!'); if (!Game.f.swim) { Game.f.swim = true; Game.stars(1, 'Schwimmen am Wasserfall!'); } }
     Game.wasSwim = inW;
@@ -977,7 +1008,7 @@ Game.loop = function () {
   Game.rope.visible = !!lh && pl.mode !== 'ride';
   if (Game.rope.visible) Game.drawRope((lh.gear.halter ? lh.leadPoint : lh.bitL).getWorldPosition(_v1).clone(), person.handR.getWorldPosition(_v2).clone(), person.group.rotation.y, dt);
   // Welt, NPC, Wetter
-  const focus = pl.mode === 'ride' ? h.pos : pl.pos;
+  const focus = pl.mode === 'ride' ? h.pos : pl.mode === 'volti' && Game.voltiFocus ? Game.voltiFocus : pl.pos;
   const jumpsUp = Game.p.d.signed.includes('springstunde') || Game.p.d.signed.includes('springen') || Game.p.d.signed.includes('leiten_spring') || Game.p.d.signed.includes('springturnier');
   const solo = Game.rideAct && !DATA.activities.find(a => a.id === Game.rideAct).group ? DATA.activities.find(a => a.id === Game.rideAct).place : null;
   NPC.update(dt, { phase: Game.p.phase, camera: Game.camera, jumpsUp, near: (p, rr) => dist2(p.x, p.z, focus.x, focus.z) < rr, soloIn: pl2 => pl.mode === 'ride' && solo === pl2 && Game.actPlaceOk(Game.rideAct) });
@@ -1177,10 +1208,28 @@ Game.returnPony = function () {
 };
 
 // ---------- Belohnung (oder Pups 💨) am Ende einer Stunde ----------
+const LEATHER_COLS = ['#7a4a24', '#3a2414', '#26252b', '#c08a50', '#5a3020'];
+const GEM_COLS = ['#ffffff', '#ff5fa2', '#9b5cff', '#2f7dff', '#8fd3ff', '#3cb84a', '#ffd23f', '#e63946', '#d4a72c'];
 const REWARDS = [
-  { id: 'springsattel', key: 'saddle', icon: '🏆', name: 'Springsattel', text: 'einen zweiten Sattel – extra zum Springen', colors: ['#7a4a24', '#3a2414', '#26252b', '#c08a50', '#ffffff', '#ff5fa2', '#9b5cff', '#2f7dff'] },
-  { id: 'halfter2', key: 'halter', icon: '🎀', name: 'Zweites Halfter', text: 'ein zweites Halfter' },
-  { id: 'satteldecke2', key: 'pad', icon: '🌈', name: 'Zweite Satteldecke', text: 'eine zweite Satteldecke' },
+  { id: 'springsattel', key: 'saddle', icon: '🏆', name: 'Springsattel', acc: 'den Springsattel', pron: 'ihn', text: 'einen zweiten Sattel – extra zum Springen', colors: ['#7a4a24', '#3a2414', '#26252b', '#c08a50', '#ffffff', '#ff5fa2', '#9b5cff', '#2f7dff'] },
+  { id: 'halfter2', key: 'halter', icon: '🎀', name: 'Zweites Halfter', acc: 'das zweite Halfter', pron: 'es', text: 'ein zweites Halfter' },
+  { id: 'satteldecke2', key: 'pad', icon: '🌈', name: 'Zweite Satteldecke', acc: 'die zweite Satteldecke', pron: 'sie', text: 'eine zweite Satteldecke' },
+  { id: 'bandagen', key: 'wraps', icon: '🩹', name: 'Fleece-Bandagen', acc: 'die Bandagen', pron: 'sie', text: 'flauschige Fleece-Bandagen für alle vier Beine (die trägt dein Pferd beim Reiten)' },
+  { id: 'fliegenohren', key: 'bonnet', icon: '🧶', name: 'Fliegenohren', acc: 'die Fliegenohren', pron: 'sie', text: 'gehäkelte Fliegenohren mit Bommeln (über der Trense)' },
+  { id: 'stirnriemen', key: 'brow', icon: '💎', name: 'Glitzer-Stirnriemen', acc: 'den Glitzer-Stirnriemen', pron: 'ihn', text: 'einen Stirnriemen mit funkelnden Steinchen', colors: GEM_COLS },
+  { id: 'trense2', key: 'bridle', icon: '🔗', name: 'Neue Trense', acc: 'die neue Trense', pron: 'sie', text: 'eine neue Trense aus feinem Leder', colors: LEATHER_COLS },
+  { id: 'stalldecke2', key: 'blanket', icon: '🧣', name: 'Neue Stalldecke', acc: 'die neue Stalldecke', pron: 'sie', text: 'eine neue, dicke Stalldecke für die Nacht' },
+  { id: 'abschwitz2', key: 'cooler', icon: '🟫', name: 'Neue Abschwitzdecke', acc: 'die neue Abschwitzdecke', pron: 'sie', text: 'eine kuschelige Abschwitzdecke aus Fleece' },
+  { id: 'strick2', key: 'rope', icon: '🪢', name: 'Bunter Führstrick', acc: 'den bunten Strick', pron: 'ihn', text: 'einen bunten, geflochtenen Führstrick' },
+  { id: 'putzbox2', key: 'kit', icon: '🧰', name: 'Neue Putzbox', acc: 'die neue Putzbox', pron: 'sie', text: 'eine neue Putzbox und einen passenden Futtereimer' },
+  { id: 'helm2', key: 'helmet', char: true, icon: '⛑️', name: 'Neuer Reithelm', acc: 'den neuen Reithelm', pron: 'ihn', text: 'einen neuen Reithelm mit Samtbezug' },
+  { id: 'voltipad', key: 'vpad', icon: '🤸', name: 'Voltigier-Pad', acc: 'dein Voltigier-Pad', pron: 'es', text: 'ein eigenes dickes Voltigier-Pad (liegt beim Voltigieren auf Gustav)' },
+];
+// Kleine Geschenke, wenn man schon alles hat (oder zusätzlich nach einer tollen Stunde)
+const SMALL_GIFTS = [
+  { i: '🍎', t: 'eine Tüte Apfel-Leckerlis', give: 'leckerli' }, { i: '🧲', t: 'ein Glücks-Hufeisen', give: 'hufeisen' }, { i: '🏵️', t: 'eine Schleife (Rosette) für die Boxentür' },
+  { i: '🦄', t: 'Pferde-Sticker für dein Hausaufgabenheft' }, { i: '🍬', t: 'Pferde-Bonbons mit Pfefferminz', give: 'leckerli' }, { i: '📸', t: 'ein Foto von dir und deinem Pferd' },
+  { i: '🎀', t: 'Mähnen-Schleifen zum Einflechten' }, { i: '🥕', t: 'ein Bund Möhren', give: 'leckerli' },
 ];
 Game.lessonReward = function (score, miss, fartHorse) {
   const p = Game.p; p.rewards = p.rewards || {};
@@ -1190,25 +1239,28 @@ Game.lessonReward = function (score, miss, fartHorse) {
   }
   if (score < 4 || score < miss * 2) return { html: '' };
   const left = REWARDS.filter(r => !p.rewards[r.id]);
-  if (!left.length) { p.stars += 5; Game.give('leckerli'); return { html: `<p>🏅 <b>Super-Stunde!</b> Du hast schon alle Extra-Sachen – dafür gibt es <b>5 Bonus-Sterne</b> und Leckerlis für ${p.horse.name}! 🍎</p>` }; }
+  const small = () => { const g = pick(SMALL_GIFTS); if (g.give) Game.give(g.give); p.gifts = (p.gifts || 0) + 1; return `<p>🎁 Und obendrauf: <b>${g.t}</b> ${g.i}</p>`; };
+  if (!left.length) { p.stars += 5; return { html: `<p>🏅 <b>Super-Stunde!</b> Du bekommst <b>5 Bonus-Sterne</b>!</p>${small()}${small()}` }; }
   const r = pick(left), cols = r.colors || DATA.tackColors.map(c => c.hex); let col = pick(cols); p.rewards[r.id] = { color: col, active: false }; Game.save();
   UI.sfx('star'); setTimeout(() => UI.flash(`🎁 Belohnung: ${r.name}!`), 400);
   return {
-    html: `<div class="reward"><p>🎁 <b>Weil du so toll warst, bekommst du ${r.text}!</b> ${r.icon}</p><p>Such dir eine Farbe aus:</p><div class="sw" id="rwcol">${cols.map(c => `<button class="swc ${c === col ? 'on' : ''}" data-c="${c}" style="background:${c}"></button>`).join('')}</div><p class="hint">Du findest ${r.name === 'Springsattel' ? 'ihn' : 'es'} im <b>Sattelschrank</b> 🧰 – dort kannst du tauschen.</p></div>`,
+    html: `<div class="reward"><p>🎁 <b>Weil du so toll warst, bekommst du ${r.text}!</b> ${r.icon}</p><p>Such dir eine Farbe aus:</p><div class="sw" id="rwcol">${cols.map(c => `<button class="swc ${c === col ? 'on' : ''}" data-c="${c}" style="background:${c}"></button>`).join('')}</div><p class="hint">Du findest ${r.pron || 'es'} im <b>Sattelschrank</b> 🧰 – dort kannst du ${r.key === 'wraps' || r.key === 'bonnet' || r.key === 'brow' || r.key === 'vpad' ? 'es anziehen' : 'tauschen'}.</p></div>${Math.random() < 0.5 ? small() : ''}`,
     wire: card => card.querySelectorAll('#rwcol [data-c]').forEach(b => b.onclick = () => { p.rewards[r.id].color = b.dataset.c; card.querySelectorAll('#rwcol .swc').forEach(x => x.classList.toggle('on', x === b)); UI.sfx('click'); Game.save(); }),
   };
 };
 // Im Sattelschrank: gewonnene Sachen benutzen (tauscht mit der alten Farbe)
 Game.rewardSection = function () {
   const p = Game.p, rw = p.rewards || {}; const have = REWARDS.filter(r => rw[r.id]); if (!have.length) return '';
-  return `<h4>🎁 Gewonnene Extra-Sachen</h4><div class="items">${have.map(r => `<button class="item ${rw[r.id].active ? 'on' : ''}" data-rw="${r.id}"><span style="display:inline-block;width:26px;height:26px;border-radius:50%;background:${rw[r.id].active ? p.tack[r.key] : rw[r.id].color};border:2px solid #fff;box-shadow:0 0 0 2px #ccc"></span>${r.icon} ${r.name}<small>${rw[r.id].active ? 'benutzt du gerade ✔ (tippen = zurücktauschen)' : 'tippen = benutzen'}</small></button>`).join('')}</div>`;
+  return `<h4>🎁 Gewonnene Extra-Sachen</h4><div class="items">${have.map(r => `<button class="item ${rw[r.id].active ? 'on' : ''}" data-rw="${r.id}"><span style="display:inline-block;width:26px;height:26px;border-radius:50%;background:${rw[r.id].active ? (r.char ? p.char : p.tack)[r.key] : rw[r.id].color};border:2px solid #fff;box-shadow:0 0 0 2px #ccc"></span>${r.icon} ${r.name}<small>${rw[r.id].active ? 'benutzt du gerade ✔ (tippen = ablegen)' : 'tippen = benutzen'}</small></button>`).join('')}</div>`;
 };
 Game.toggleReward = function (id) {
   const p = Game.p, r = REWARDS.find(x => x.id === id), e = p.rewards[id];
   if (Game.player.mode === 'ride') { UI.toast('Steig erst ab! 🐴'); return; }
-  const cur = p.tack[r.key]; p.tack[r.key] = e.color; e.color = cur; e.active = !e.active;
+  const store = r.char ? p.char : p.tack, cur = store[r.key];
+  store[r.key] = e.color; e.color = cur; e.active = !e.active; if (store[r.key] == null) delete store[r.key];
   if (r.key === 'halter') p.tack.rope = p.tack.halter;
-  Game.refreshHorseTack(); UI.sfx('ok'); UI.toast(e.active ? `${r.icon} Jetzt benutzt du ${r.name === 'Springsattel' ? 'den Springsattel' : r.name === 'Zweites Halfter' ? 'das zweite Halfter' : 'die zweite Satteldecke'}!` : '↩ Zurückgetauscht!'); Game.save();
+  if (r.char) { if (window.Heim && Heim.rebuildPlayer) Heim.rebuildPlayer(); } else Game.refreshHorseTack();
+  Game.refreshCarry(); UI.sfx('ok'); UI.toast(e.active ? `${r.icon} Jetzt benutzt du ${r.acc || r.name}!` : (store[r.key] == null ? '↩ Wieder abgenommen!' : '↩ Zurückgetauscht!')); Game.save();
 };
 Game.refreshHorseTack = function () {
   const old = Game.horse, p = Game.p;
@@ -1271,7 +1323,7 @@ Game.updateTeach = function (dt) {
   else if (G.mode === 'play') {
     T.left -= dt;
     if (!T.need) { T.askT -= dt; if (T.askT <= 0) {
-      const opts = (T.a.place === 'platz2' ? ['schritt', 'trab', 'trab', 'halt', 'wechsel'] : T.a.place === 'platz' ? ['trab', 'galopp', 'springen', 'springen', 'schritt', 'halt'] : ['schritt', 'trab', 'galopp', 'halt', 'wechsel']).filter(o => o !== L.gait || o === 'wechsel' || o === 'springen');
+      const opts = (Game.teachOpts && Game.teachOpts(T)) || (T.a.place === 'platz2' ? ['schritt', 'trab', 'trab', 'halt', 'wechsel'] : T.a.place === 'platz' ? ['trab', 'galopp', 'springen', 'springen', 'schritt', 'halt'] : ['schritt', 'trab', 'galopp', 'halt', 'wechsel']).filter(o => o !== L.gait || o === 'wechsel' || o === 'springen');
       const g = pick(opts), r = pick(L.riders); T.need = { g, r, t: 14, word: TEACH_WORD[g], text: pick(TEACH_ASK[g]) };
       NPC.say(r.kid.head, `${r.kid.name}: ${T.need.text}`, 5, '#2f7dff'); UI._actSig = '';
     } }

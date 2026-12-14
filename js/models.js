@@ -2,7 +2,7 @@
 // ===== 3D-Modelle: Pferde, Figuren, Gegenstände =====
 const TACK_DEFAULT = { saddle: '#7a4a24', pad: '#ff5fa2', halter: '#9b5cff', rope: '#9b5cff', bridle: '#3a2414', kit: '#3fa9ff', blanket: '#2f7dff' };
 const RAINBOW = ['#ff3b3b', '#ff9a2a', '#ffe23b', '#3cd65a', '#2f9bff', '#9b5cff'];
-const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
+const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _DOWN = new THREE.Vector3(0, -1, 0);
 function stdMat(color, o = {}) { return new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.75, metalness: 0 }, o)); }
 function mesh(geo, mat, parent, x = 0, y = 0, z = 0, shadow = true) {
   const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z);
@@ -348,7 +348,7 @@ class Horse {
       // Kronrand: weicher Übergang von der Fessel in den Huf
       { const cr = mesh(lathe([[0.064, -0.012], [0.066, 0.0], [0.058, 0.03], [0.05, 0.06]]), lm, knee, 0, -l - 0.005, 0.03); cr.rotation.x = -0.12; }
       if (br.feather) { const f = mesh(new THREE.ConeGeometry(0.12, 0.26, 12, 1, true), featherM, knee, 0, -l + 0.06, 0.01); f.material.side = THREE.DoubleSide; }
-      this.legs.push({ hip, knee, front, hoof });
+      this.legs.push({ hip, knee, front, hoof, l });
     }
     this.buildMane(); this.buildTail(); this.buildTack();
   }
@@ -467,7 +467,7 @@ class Horse {
     // Stirnriemen vor den Ohren mit glitzernden Steinchen
     const brow = run(30, s => { const ph = lerp(-0.5, 0.5, s) * Math.PI; return onH(lerp(crownU + 0.012, 0.118, smooth01((Math.PI * 0.5 - Math.abs(ph)) / (Math.PI * 0.13))), ph, 0.016); });
     strapM(brow, 0.024, 0.006, bL, bg);
-    { const gem = new THREE.MeshPhysicalMaterial({ color: '#ffffff', metalness: 0.4, roughness: 0.05, clearcoat: 1, emissive: '#3a3a44' }); const gg = new THREE.SphereGeometry(0.0062, 8, 6);
+    { const gem = new THREE.MeshPhysicalMaterial({ color: T.brow || '#ffffff', metalness: 0.4, roughness: 0.05, clearcoat: 1, emissive: T.brow ? shade(T.brow, -0.3) : '#3a3a44' }); const gg = new THREE.SphereGeometry(0.0062, 8, 6);
       for (let i = 0; i < 17; i++) { const ph = lerp(-0.37, 0.37, i / 16) * Math.PI; const q = onH(0.118, ph, 0.023); mesh(gg, gem, bg, q.p.x, q.p.y, q.p.z, false); } }
     // Kehlriemen: locker unter dem Hals
     const throat = run(22, s => { const ph = lerp(0.5, 1.5, s) * Math.PI, w = Math.sin(Math.PI * s); return onH(crownU + 0.012 + 0.09 * w, ph, 0.01 + 0.03 * w); });
@@ -538,10 +538,12 @@ class Horse {
       const stT = 0.33, sy = this.bodyY - 0.58;
       const leath = run(16, s => { const ph = sx * lerp(0.82, fBot, s); return onT(stT + 0.012 * (1 - s), ph, flapOff((Math.abs(ph) - fTop) / (fBot - fTop)) + 0.007); });
       const lb = leath[leath.length - 1].p, eye = new THREE.Vector3(lb.x + sx * 0.03, sy + 0.135, lb.z);
-      for (let k = 1; k <= 6; k++) leath.push({ p: lb.clone().lerp(eye, k / 6), n: new THREE.Vector3(sx, 0, 0) });
       strapM(leath, 0.026, 0.005, smD, sg); buckleAt(leath, 3, metal, sg, 0.014);
+      // frei hängender Teil des Riemens: folgt dem Steigbügel (und damit dem Fuß des Reiters)
+      const hang = mesh(new THREE.BoxGeometry(0.026, 1, 0.005), smD, sg, 0, 0, 0, false); hang.geometry.translate(0, -0.5, 0);
       // Steigbügel: Bügel mit Öse oben, breite Trittfläche mit Gummieinlage
       const st = new THREE.Group(); st.position.set(eye.x, sy, eye.z); sg.add(st);
+      (this.stirrups = this.stirrups || []).push({ st, hang, top: lb.clone(), base: new THREE.Vector3(eye.x, sy, eye.z), sx });
       const bow = mesh(new THREE.TorusGeometry(0.066, 0.0085, 8, 24, Math.PI), metal, st, 0, 0.002, 0, false); bow.rotation.y = Math.PI / 2; bow.scale.y = 1.55;
       mesh(new THREE.BoxGeometry(0.012, 0.022, 0.03), metal, st, 0, 0.11, 0, false);
       mesh(new THREE.BoxGeometry(0.058, 0.01, 0.142), metal, st, 0, 0, 0, false);
@@ -561,6 +563,24 @@ class Horse {
     for (const sx of [1, -1]) this.sheet(-0.97, 0.9, (t) => { const e = 1.95 - 0.35 * gss(t, -0.45, 0.25) - 0.25 * gss(t, 0.9, 0.08); return sx > 0 ? [e - 0.06, e] : [-e, -e + 0.06]; }, (t) => 0.032 + 0.02 * gss(t, -0.7, 0.3), 30, 2, band, blg);
     for (const t of [0.0, 0.3]) this.sheet(t, t + 0.04, () => [1.9, 4.38], () => 0.03, 2, 16, band, blg);
     this.blanketMat = blm; this.blanketBand = band;
+    this.buildExtras();
+  }
+  // Gewonnene Extras: Bandagen (Fleece, um die Röhrbeine gewickelt) und Fliegenohren (gehäkelte Ohrenhaube)
+  buildExtras() {
+    const T = this.tack;
+    if (T.wraps) { const wg = this.wrapsG = new THREE.Group(); this.group.add(wg); wg.visible = false;
+      const c = mkCanvas(64, 128), x = c.getContext('2d'); x.fillStyle = T.wraps; x.fillRect(0, 0, 64, 128);
+      for (let i = 0; i < 900; i++) { x.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.1)'; x.fillRect(Math.random() * 64, Math.random() * 128, 1.5, 1.5); }
+      for (let y = 6; y < 128; y += 16) { x.fillStyle = 'rgba(0,0,0,0.18)'; x.save(); x.translate(0, y); x.rotate(-0.12); x.fillRect(-8, 0, 90, 2); x.restore(); }
+      const wm = new THREE.MeshStandardMaterial({ color: '#ffffff', map: canvasTexture(c), roughness: 1 });
+      this.legs.forEach(lg => { const l = lg.l, top = -0.05, bot = -l + 0.06;
+        const w = mesh(new THREE.LatheGeometry([[0.06, bot - 0.012], [0.071, bot], [0.07, (top + bot) / 2], [0.07, top], [0.062, top + 0.012]].map(([r, y]) => new THREE.Vector2(r, y)), 18), wm, lg.knee); w.scale.set(0.86, 1, 1.15); w.position.z = -0.006; (this.wrapMeshes = this.wrapMeshes || []).push(w); });
+    }
+    if (T.bonnet && this.ears) { const bm = new THREE.MeshStandardMaterial({ color: T.bonnet, roughness: 1, map: fabricTexture('knit') }); const bgp = this.bonnetG = [];
+      this.ears.forEach(eg => { const e = mesh(new THREE.LatheGeometry([[0.001, -0.01], [0.054, 0.02], [0.056, 0.085], [0.036, 0.15], [0.004, 0.205]].map(([r, y]) => new THREE.Vector2(r, y)), 12), bm, eg, 0, 0, 0); e.scale.z = 0.66; e.visible = false; bgp.push(e);
+        const tas = mesh(new THREE.SphereGeometry(0.018, 8, 6), stdMat(shade(T.bonnet, 0.25), { roughness: 1 }), eg, 0, 0.215, 0, false); tas.visible = false; bgp.push(tas); });
+      const cap = mesh(new THREE.SphereGeometry(0.16, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.32), bm, this.head, 0, 0.065, -0.07); cap.scale.set(0.9, 0.55, 0.75); cap.rotation.x = 0.25; cap.visible = false; bgp.push(cap);
+    }
   }
   // Punkt auf dem Fell (für Dreckflecken beim Putzen)
   surfacePoint(t, phi, off = 0.02) { return this.torsoPt(t, phi, off, new THREE.Vector3()); }
@@ -568,6 +588,9 @@ class Horse {
     Object.assign(this.gear, g); const G2 = this.gear;
     this.halterG.visible = !!G2.halter; this.bridleG.visible = !!G2.bridle; this.reins.forEach(r => r.visible = !!G2.bridle);
     this.padG.visible = !!(G2.pad || G2.saddle); this.saddleG.visible = !!G2.saddle; this.blanketG.visible = !!G2.blanket;
+    if (this.wrapsG) this.wrapMeshes.forEach(w => w.visible = !!(G2.saddle || G2.wraps));
+    if (this.bonnetG) this.bonnetG.forEach(b => b.visible = !!G2.bridle);
+    if (this.surcG) this.surcG.visible = !!G2.surcingle;
     // Abschwitzdecke (Fleece) statt Stalldecke
     if (this.blanketMat) { this.blanketMat.color.set(G2.cooler ? (this.tack.cooler || '#24365e') : this.tack.blanket); this.blanketMat.roughness = G2.cooler ? 1 : 0.92; this.blanketBand.color.set(G2.cooler ? '#d8c08a' : '#ffffff'); }
   }
@@ -612,6 +635,20 @@ class Horse {
     this.blinkT = (this.blinkT == null ? rand(2, 6) : this.blinkT) - dt; if (this.blinkLids) { const closed = this.blinkT < 0.13; this.blinkLids.forEach(l => l.visible = closed); if (this.blinkT < 0) this.blinkT = rand(2.5, 7); }
     if (this.ears) this.ears.forEach((e, i) => { e.rotation.x += ((this.earTarget || 0) * (i ? 1 : -0.6) - e.rotation.x) * Math.min(1, dt * 6); });
     if (this.gear.bridle) this.updateReins();
+    if (this.stirrups && this.saddleG.visible) this.updateStirrups(dt);
+  }
+  // Steigbügel: beim Reiten stehen die Füße drin, sonst hängen sie am Sattel
+  updateStirrups(dt) {
+    const R = this.rider, sg = this.saddleG, ridden = R && R.legs && R.legs[0].foot && R.group.parent && R.anim === 'ride';
+    if (ridden) this.group.updateMatrixWorld(true);
+    this.stirrups.forEach((S, i) => {
+      let tgt = S.base;
+      if (ridden) { const ft = R.legs[S.sx > 0 ? 0 : 1].foot; tgt = sg.worldToLocal(ft.getWorldPosition(_v1)).add(_v2.set(0, -0.025 / this.S, 0)); }
+      else if (this.stirrupsUp) tgt = _v1.copy(S.top).add(_v2.set(S.sx * 0.02, -0.12, 0));
+      S.st.position.lerp(tgt, ridden ? 1 : Math.min(1, dt * 8)); S.st.rotation.z = 0;
+      const top = S.top, b = S.st.position, dx = b.x - top.x, dy = b.y + 0.11 - top.y, dz = b.z - top.z, len = Math.max(0.01, Math.hypot(dx, dy, dz));
+      S.hang.position.copy(top); S.hang.scale.set(1, len, 1); S.hang.quaternion.setFromUnitVectors(_DOWN, _v3.set(dx / len, dy / len, dz / len));
+    });
   }
   updateReins() {
     // EIN durchgehender Zügel: vom linken Gebissring über die Hände (oder über den Hals) zum rechten Gebissring
@@ -781,6 +818,73 @@ function headSurfZ(x, y) { // ungefähre Vorderfläche des Kopfes (für Augen)
   const nx = x / (FACE_R * FACE_SX), ny = y / (FACE_R * FACE_SY); return FACE_R * FACE_SZ * Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
 }
 // Kleidung: welche Teile gehören zu welchem Outfit?
+// ---------- Echte Stiefeletten (Jodhpur-Stiefeletten) ----------
+// glattes, poliertes Glattleder · knöchelhoher Schaft mit Polsterrand · seitlicher Gummizug (V-Form) · Zuglaschen vorne & hinten
+// · Vorderkappe mit Ziernaht · rahmengenähte Sohle · flacher Blockabsatz
+function bootFootW(z) { // halbe Breite des Fußes an Stelle z (Ferse -0.07 … Spitze 0.168)
+  const zT = 0.168, k = clamp((z - 0.105) / (zT - 0.105), 0, 1);
+  return (0.036 + 0.014 * gss(z, 0.085, 0.07) + 0.004 * gss(z, -0.04, 0.05)) * Math.sqrt(Math.max(0, 1 - k * k * k));
+}
+function bootFootH(z) { // Höhe des Oberleders über der Sohle
+  const zT = 0.168, k = clamp((z - 0.12) / (zT - 0.12), 0, 1);
+  return (0.03 + 0.04 * smooth01((0.05 - z) / 0.12)) * Math.sqrt(Math.max(0, 1 - k * k));
+}
+function jodhpurBoot(knee, col, sx) {
+  const key = 'jb' + col; const M = _texCache[key] || (_texCache[key] = {
+    leather: new THREE.MeshPhysicalMaterial({ color: '#ffffff', map: leatherTex(col, 'grain'), roughness: 0.3, clearcoat: 0.85, clearcoatRoughness: 0.16, sheen: 0.2, sheenColor: new THREE.Color(shade(col, 0.3)) }),
+    sole: new THREE.MeshStandardMaterial({ color: '#2b1f18', roughness: 0.75 }),
+    heel: new THREE.MeshStandardMaterial({ color: '#3a2a1f', roughness: 0.7 }),
+    seam: new THREE.MeshStandardMaterial({ color: shade(col, -0.08), roughness: 0.5 }),
+    stitch: new THREE.MeshStandardMaterial({ color: shade(col, 0.22), roughness: 0.6 }),
+    elastic: (() => { const c = mkCanvas(32, 64), x = c.getContext('2d'); x.fillStyle = '#1b1b1e'; x.fillRect(0, 0, 32, 64); for (let i = 0; i < 32; i += 3) { x.fillStyle = 'rgba(255,255,255,0.09)'; x.fillRect(i, 0, 1, 64); } return new THREE.MeshStandardMaterial({ color: '#ffffff', map: canvasTexture(c), roughness: 0.95 }); })(),
+  });
+  const ySole = -0.411, zH = -0.072, zT = 0.168;
+  // Oberleder des Fußes als eine glatte Fläche (Ferse → Spann → abgerundete Spitze)
+  { const NZ = 26, NA = 18, pos = [], uv = [], idx = [];
+    for (let i = 0; i <= NZ; i++) { const z = lerp(zH, zT, i / NZ), w = bootFootW(z), h = bootFootH(z);
+      for (let j = 0; j <= NA; j++) { const a = j / NA * Math.PI, c = Math.cos(a), sn = Math.sin(a);
+        pos.push(Math.sign(c) * Math.pow(Math.abs(c), 0.75) * w, ySole + h * Math.pow(sn, 0.7), z); uv.push(j / NA, i / NZ); } }
+    for (let i = 0; i < NZ; i++) for (let j = 0; j < NA; j++) { const a = i * (NA + 1) + j, b = a + NA + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+    mesh(g, M.leather, knee); }
+  // Schaft bis knapp über den Knöchel, mit Knöchelwölbung
+  { const sh = mesh(new THREE.LatheGeometry([[0.044, -0.395], [0.05, -0.372], [0.0515, -0.34], [0.0495, -0.305], [0.0478, -0.275], [0.0492, -0.252], [0.0462, -0.246]].map(([r, y]) => new THREE.Vector2(r, y)), 26), M.leather, knee, 0, 0, -0.008); sh.scale.z = 1.13;
+    const col2 = mesh(new THREE.TorusGeometry(0.0478, 0.0042, 6, 26), M.seam, knee, 0, -0.247, -0.008, false); col2.rotation.x = Math.PI / 2; col2.scale.set(1, 1.13, 1); }
+  // Gummizug an beiden Seiten (V-förmig, matt, fein gerippt)
+  for (const ex of [1, -1]) { const sh = new THREE.Shape(); sh.moveTo(-0.017, 0); sh.lineTo(0.017, 0); sh.quadraticCurveTo(0.006, -0.05, 0, -0.066); sh.quadraticCurveTo(-0.006, -0.05, -0.017, 0);
+    const e = mesh(new THREE.ShapeGeometry(sh, 6), M.elastic, knee, ex * 0.0505, -0.249, -0.008, false); e.rotation.y = ex * Math.PI / 2; e.material.side = THREE.DoubleSide;
+    for (const ez of [-1, 1]) { const st = mesh(new THREE.BoxGeometry(0.0015, 0.064, 0.0022), M.stitch, knee, ex * 0.0512, -0.281, -0.008 + ez * 0.011, false); st.rotation.x = ez * 0.27 * ex * 0 + ez * 0.25; } }
+  // Zuglaschen: hinten (groß) und vorne (klein)
+  { const tb = mesh(new THREE.BoxGeometry(0.02, 0.05, 0.004), M.seam, knee, 0, -0.238, -0.064, false); tb.rotation.x = 0.12;
+    const tf = mesh(new THREE.BoxGeometry(0.016, 0.034, 0.004), M.seam, knee, 0, -0.243, 0.049, false); tf.rotation.x = -0.15; }
+  // Vorderkappe: Naht quer über die Zehen
+  { const pts = []; const z = 0.118, w = bootFootW(z), h = bootFootH(z); for (let j = 0; j <= 16; j++) { const a = j / 16 * Math.PI, c = Math.cos(a), sn = Math.sin(a); pts.push(new THREE.Vector3(Math.sign(c) * Math.pow(Math.abs(c), 0.75) * (w + 0.0012), ySole + (h + 0.0012) * Math.pow(sn, 0.7), z + 0.012 * Math.pow(sn, 2))); }
+    mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.0016, 4), M.seam, knee, 0, 0, 0, false); }
+  // Rahmen + Sohle mit Ziernaht ringsum
+  { const out = []; for (let i = 0; i <= 24; i++) { const z = lerp(zH, zT, i / 24); out.push([bootFootW(z) + 0.004, z]); }
+    const sh = new THREE.Shape(); sh.moveTo(out[0][0], out[0][1]); out.forEach(([w, z]) => sh.lineTo(w, z)); for (let i = out.length - 1; i >= 0; i--) sh.lineTo(-out[i][0], out[i][1]); sh.closePath();
+    const sg = new THREE.ExtrudeGeometry(sh, { depth: 0.012, bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.002, bevelSegments: 1, curveSegments: 4 }); sg.rotateX(Math.PI / 2);
+    mesh(sg, M.sole, knee, 0, ySole + 0.0005, 0);
+    const ring = out.map(([w, z]) => new THREE.Vector3(w - 0.0005, ySole + 0.0025, z)).concat(out.slice().reverse().map(([w, z]) => new THREE.Vector3(-w + 0.0005, ySole + 0.0025, z)));
+    mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ring, true), 80, 0.0011, 3, true), M.stitch, knee, 0, 0, 0, false); }
+  // Blockabsatz (geschichtetes Leder)
+  { const hb = mesh(new THREE.CylinderGeometry(0.036, 0.034, 0.016, 16, 1, false, -Math.PI / 2, Math.PI), M.heel, knee, 0, ySole - 0.0205, -0.03); hb.scale.set(1.05, 1, 1.15);
+    const hb2 = mesh(new THREE.BoxGeometry(0.0715, 0.016, 0.028), M.heel, knee, 0, ySole - 0.0205, -0.044); 
+    mesh(new THREE.BoxGeometry(0.072, 0.0015, 0.066), M.stitch, knee, 0, ySole - 0.016, -0.045, false); }
+}
+// ---------- Voltigier-Übungen (Arme/Beine; die Lage auf dem Pferd macht sport.js) ----------
+const VOLTI_POSE = {
+  v_grund: () => ({ lh: [-0.95, -0.95], lz: [0.45, -0.45], kn: [1.05, 1.05], sh: [-0.05, -0.05], shz: [1.45, -1.45], el: [-0.05, -0.05] }),
+  v_seit: () => ({ lh: [-1.45, -1.45], lz: [0.06, -0.06], kn: [1.4, 1.4], sh: [-0.05, -0.05], shz: [1.45, -1.45], el: [-0.05, -0.05] }),
+  v_bank: () => ({ lh: [-1.57, -1.57], lz: [0.08, -0.08], kn: [1.62, 1.62], sh: [-1.5, -1.5], shz: [0.05, -0.05], el: [0, 0] }),
+  v_fahne: () => ({ lh: [-1.57, 0.08], lz: [0.08, -0.02], kn: [1.62, 0.02], sh: [-1.5, -3.05], shz: [0.05, -0.05], el: [0, 0] }),
+  v_knien: () => ({ lh: [0.02, 0.02], lz: [0.12, -0.12], kn: [1.6, 1.6], sh: [-0.25, -0.25], shz: [1.35, -1.35], el: [-0.1, -0.1] }),
+  v_stehen: () => ({ lh: [-0.28, -0.28], lz: [0.16, -0.16], kn: [0.5, 0.5], sh: [-0.3, -0.3], shz: [1.5, -1.5], el: [-0.05, -0.05] }),
+  v_halt: () => ({ lh: [-0.95, -0.95], lz: [0.45, -0.45], kn: [1.05, 1.05], sh: [-0.55, -0.55], shz: [0.12, -0.12], el: [-0.6, -0.6] }),
+  clap: t => { const q = Math.sin(t * 14) * 0.18; return { sh: [-1.1, -1.1], shz: [-0.25 - q, 0.25 + q], el: [-0.5, -0.5] }; },
+  wave: t => ({ sh: [0.05, -2.7], shz: [0.12, -0.3 + Math.sin(t * 8) * 0.35], el: [-0.24, -0.3] }),
+  longe: () => ({ sh: [-0.7, -0.35], shz: [0.45, -0.2], el: [-0.4, -0.5] }),
+};
 const OUTFITS = {
   reiten: { legs: 'breeches', shoes: 'boots', top: 'shirt' },
   schule: { legs: 'jeans', shoes: 'sneaker', top: 'pulli' },
@@ -788,6 +892,7 @@ const OUTFITS = {
   bademantel: { legs: 'bare', shoes: 'slipper', top: 'robe' },
   schlafanzug: { legs: 'pyjama', shoes: 'slipper', top: 'shirt' },
   sport: { legs: 'jeans', shoes: 'sneaker', top: 'shirt' },
+  volti: { legs: 'pyjama', shoes: 'slipper', top: 'shirt' }, // Voltigieren: Leggings, Turnschläppchen, Shirt
 };
 
 // Oberkörper einer Figur: Schultern, Brustkorb, Taille – vorne/hinten unterschiedlich tief, Seiten etwas flacher
@@ -837,14 +942,9 @@ class Person {
       const knee = new THREE.Group(); knee.position.y = -0.39; hip.add(knee);
       mesh(new THREE.SphereGeometry(O.legs === 'bare' ? 0.05 : 0.058, 12, 10), legMat, knee, 0, 0, 0);
       if (O.shoes === 'boots' && L.ridingShoe === 'stiefelette') {
-        // Stiefeletten: Reithose bis zum Knöchel, kurzer Lederschuh mit Gummizug und Schlaufe hinten
+        // Stiefeletten (Jodhpur): Reithose bis zum Knöchel, glattes Leder, Gummizug seitlich, Zuglaschen vorne & hinten, Absatz
         mesh(lathe([[0.046, -0.3], [0.046, -0.22], [0.052, -0.12], [0.058, 0.0]]), pants, knee);
-        mesh(lathe([[0.048, -0.38], [0.047, -0.33], [0.05, -0.27], [0.053, -0.245], [0.049, -0.24]]), boots, knee);
-        const foot = mesh(new THREE.CapsuleGeometry(0.047, 0.13, 4, 12), boots, knee, 0, -0.385, 0.045); foot.rotation.x = Math.PI / 2; foot.scale.set(1.0, 1, 0.72);
-        mesh(new THREE.BoxGeometry(0.095, 0.022, 0.24), stdMat('#1a1416', { roughness: 0.6 }), knee, 0, -0.412, 0.045);
-        mesh(new THREE.BoxGeometry(0.075, 0.035, 0.06), stdMat('#1a1416', { roughness: 0.6 }), knee, 0, -0.413, -0.045);
-        const elast = stdMat('#1c1c20', { roughness: 0.9 }); for (const ex of [1, -1]) { const e = mesh(new THREE.BoxGeometry(0.006, 0.07, 0.03), elast, knee, ex * 0.049, -0.29, -0.004, false); }
-        const tab = mesh(new THREE.TorusGeometry(0.012, 0.004, 4, 8, Math.PI), boots, knee, 0, -0.24, -0.05, false); tab.rotation.y = Math.PI / 2;
+        jodhpurBoot(knee, L.boots, sx);
       } else if (O.shoes === 'boots') {
         mesh(lathe([[0.05, -0.38], [0.05, -0.3], [0.056, -0.16], [0.062, -0.02], [0.066, 0.035]]), boots, knee);
         const foot = mesh(new THREE.CapsuleGeometry(0.047, 0.13, 4, 12), boots, knee, 0, -0.385, 0.045); foot.rotation.x = Math.PI / 2; foot.scale.set(1.0, 1, 0.72);
@@ -863,7 +963,8 @@ class Person {
         if (O.shoes === 'sneaker') { const st = mesh(new THREE.BoxGeometry(0.005, 0.02, 0.09), stdMat(L.shirt), knee, sx * 0.046, -0.392, 0.04, false); st.rotation.z = sx * 0.15; }
         if (O.shoes === 'ballerina' || O.shoes === 'slipper') mesh(new THREE.SphereGeometry(0.034, 10, 8), skin, knee, 0, -0.37, 0.07).scale.set(1.05, 0.5, 1.3);
       }
-      this.legs.push({ hip, knee });
+      const foot = new THREE.Group(); foot.position.set(0, -0.405, 0.05); knee.add(foot); // Fußballen (da sitzt der Steigbügel)
+      this.legs.push({ hip, knee, foot });
     }
     // ---- Becken, Oberkörper ----
     const bodyMat = O.top === 'robe' ? new THREE.MeshPhysicalMaterial({ color: L.robe || '#f6eef2', map: fabricTexture('knit'), roughness: 1, sheen: 1, sheenRoughness: 0.9, sheenColor: new THREE.Color('#ffffff') }) : shirt;
@@ -1041,7 +1142,7 @@ class Person {
       this.walkPhase += dt * (2 + this.speed * 2.2); const s = Math.sin(this.walkPhase), amp = Math.min(0.8, 0.3 + this.speed * 0.12);
       t.lh = [s * amp, -s * amp]; t.kn = [Math.max(0, -Math.cos(this.walkPhase)) * amp * 1.4, Math.max(0, Math.cos(this.walkPhase)) * amp * 1.4];
       t.sh = [-s * amp * 0.8, s * amp * 0.8]; t.el = [-0.3, -0.3];
-    } else if (a === 'ride') { t.lh = [-1.15, -1.15]; t.lz = [0.55, -0.55]; t.kn = [1.35, 1.35]; t.sh = [-0.45, -0.45]; t.el = [-1.0, -1.0]; }
+    } else if (a === 'ride') { const st = this.stirrupLen || 0; t.lh = [-0.72 + st * 0.05, -0.72 + st * 0.05]; t.lz = [0.8, -0.8]; t.kn = [1.15 - st * 0.07, 1.15 - st * 0.07]; t.sh = [-0.45, -0.45]; t.el = [-1.0, -1.0]; }
     else if (a === 'sit') { t.lh = [-1.5, -1.5]; t.kn = [1.5, 1.5]; t.sh = [-0.2, -0.2]; t.el = [-0.8, -0.8]; }
     else if (a === 'rub') { t.sh = [0, -1.25 + Math.sin(this.t * 9) * 0.25]; t.shz = [0.08, -0.2 + Math.cos(this.t * 9) * 0.2]; t.el = [0, -0.4]; }
     else if (a === 'carry') { t.sh = [-0.7, -0.7]; t.el = [-0.3, -0.3]; }
@@ -1054,6 +1155,13 @@ class Person {
       this.walkPhase += dt * (2 + this.speed * 2.2); const s = Math.sin(this.walkPhase), amp = 0.45;
       t.lh = [s * amp, -s * amp]; t.kn = [Math.max(0, -Math.cos(this.walkPhase)) * amp * 1.4, Math.max(0, Math.cos(this.walkPhase)) * amp * 1.4]; t.sh = [-0.7, -0.7]; t.el = [-0.3, -0.3];
     }
+    if (a === 'walkbucket' || a === 'bucket') {
+      // Eimer hängt locker in der linken Hand, der rechte Arm schwingt ganz normal mit
+      const walking = a === 'walkbucket'; if (walking) this.walkPhase += dt * (2 + this.speed * 2.2); const s = walking ? Math.sin(this.walkPhase) : 0, amp = walking ? Math.min(0.7, 0.3 + this.speed * 0.12) : 0;
+      t.lh = [s * amp, -s * amp]; t.kn = walking ? [Math.max(0, -Math.cos(this.walkPhase)) * amp * 1.4, Math.max(0, Math.cos(this.walkPhase)) * amp * 1.4] : [0.04, 0.04];
+      t.sh = [0.04 - s * 0.06, s * amp * 0.75]; t.shz = [0.2, -0.1]; t.el = [-0.04, -0.3];
+    }
+    if (VOLTI_POSE[a]) Object.assign(t, VOLTI_POSE[a](this.t));
     if (a === 'walklead') {
       this.walkPhase += dt * (2 + this.speed * 2.2); const s = Math.sin(this.walkPhase), amp = 0.5;
       t.lh = [s * amp, -s * amp]; t.kn = [Math.max(0, -Math.cos(this.walkPhase)) * amp * 1.4, Math.max(0, Math.cos(this.walkPhase)) * amp * 1.4]; t.sh = [-s * 0.4, -0.5]; t.el = [-0.3, -0.4];
